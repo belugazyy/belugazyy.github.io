@@ -1,0 +1,3570 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🐧 电子企鹅宠物</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    min-height: 100vh;
+    overflow: hidden;
+    font-family: 'Segoe UI', sans-serif;
+    cursor: default;
+    user-select: none;
+    background: var(--bg-theme, #c8dce6);
+  }
+
+  /* ===== 俯视冰面地板 ===== */
+  .ice-floor {
+    position: fixed; inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background:
+      repeating-conic-gradient(
+        rgba(200,220,235,0.3) 0deg 60deg,
+        rgba(215,230,240,0.2) 60deg 120deg
+      ),
+      repeating-linear-gradient(
+        0deg,
+        transparent 0px, transparent 59px,
+        rgba(180,200,215,0.25) 59px, rgba(180,200,215,0.25) 60px
+      ),
+      repeating-linear-gradient(
+        90deg,
+        transparent 0px, transparent 59px,
+        rgba(180,200,215,0.25) 59px, rgba(180,200,215,0.25) 60px
+      );
+    background-blend-mode: overlay, normal, normal;
+    background-size: auto, 60px 60px, 60px 60px, auto;
+  }
+
+  /* ===== 冰裂缝 ===== */
+  .ice-crack {
+    position: fixed;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0;
+    animation: fadeCrack 8s ease-in-out infinite;
+  }
+  @keyframes fadeCrack {
+    0%, 100% { opacity: 0.12; }
+    50% { opacity: 0.35; }
+  }
+  .ice-crack-line {
+    stroke: var(--crack-color, rgba(140,170,195,0.5));
+    stroke-width: 1.5;
+    fill: none;
+    stroke-linecap: round;
+  }
+
+  /* ===== 雪堆 ===== */
+  .snow-patch {
+    position: fixed;
+    z-index: 0;
+    pointer-events: none;
+    border-radius: 50%;
+    filter: blur(3px);
+    opacity: 0;
+    animation: patchPulse 12s ease-in-out infinite;
+  }
+  @keyframes patchPulse {
+    0%, 100% { opacity: 0.15; }
+    50% { opacity: 0.30; }
+  }
+
+  /* ===== 冰洞/水面 ===== */
+  .ice-hole {
+    position: fixed;
+    z-index: 0;
+    pointer-events: none;
+    border-radius: 50%;
+    background: var(--hole-bg, radial-gradient(circle at 40% 35%, rgba(80,160,210,0.4), rgba(40,100,160,0.5)));
+    box-shadow: inset 0 2px 8px rgba(0,0,0,0.15);
+    opacity: 0;
+    animation: holeGlow 6s ease-in-out infinite;
+  }
+  @keyframes holeGlow {
+    0%, 100% { opacity: 0.25; }
+    50% { opacity: 0.50; }
+  }
+
+  /* ===== 冰面反光 ===== */
+  .ice-shine {
+    position: fixed;
+    z-index: 0;
+    pointer-events: none;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,255,255,0.15) 0%, transparent 70%);
+    opacity: 0;
+    animation: shinePulse 5s ease-in-out infinite;
+  }
+  @keyframes shinePulse {
+    0%, 100% { opacity: 0; }
+    40% { opacity: 0.4; }
+    60% { opacity: 0.4; }
+  }
+
+  /* ===== 地面企鹅脚印装饰 ===== */
+  .deco-print {
+    position: fixed;
+    z-index: 0;
+    pointer-events: none;
+    opacity: var(--print-opacity, 0.08);
+    color: var(--print-color, #8aa8c0);
+  }
+  .deco-print svg {
+    width: 14px; height: 18px;
+  }
+
+  /* ===== 雪花 ===== */
+  .snowflake {
+    position: fixed; color: #fff; font-size: 18px;
+    opacity: 0.5; pointer-events: none;
+    animation: snowFall linear infinite; z-index: 3;
+  }
+  @keyframes snowFall {
+    0% { transform: translateY(-10px) rotate(0deg); opacity: 0; }
+    10% { opacity: 0.6; }
+    90% { opacity: 0.4; }
+    100% { transform: translateY(100vh) rotate(360deg); opacity: 0; }
+  }
+
+  /* ===== 企鹅容器 ===== */
+  #penguin-container {
+    position: fixed;
+    z-index: 10;
+    cursor: pointer;
+    transition: left 0.05s linear, top 0.05s linear;
+  }
+
+  #penguin-svg {
+    width: 120px; height: 150px;
+    display: block; overflow: visible;
+  }
+
+  .p-wing    { transition: transform 0.15s; }
+  .p-wing-l  { transform-origin: 22px 75px; }
+  .p-wing-r  { transform-origin: 98px 75px; }
+  .p-foot    { transition: transform 0.1s; }
+
+  /* 说话气泡 */
+  .speech-bubble {
+    position: absolute;
+    top: -55px; left: 50%;
+    transform: translateX(-50%);
+    background: #fff; color: #333;
+    padding: 6px 14px; border-radius: 16px;
+    font-size: 13px; white-space: nowrap;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.12);
+    opacity: 0; transition: opacity 0.3s, transform 0.3s;
+    pointer-events: none; border: 1px solid #e0e0e0;
+    z-index: 20;
+  }
+  .speech-bubble.show { opacity: 1; }
+  .speech-bubble::after {
+    content: ''; position: absolute; bottom: -8px; left: 50%;
+    transform: translateX(-50%);
+    border-left: 8px solid transparent;
+    border-right: 8px solid transparent;
+    border-top: 8px solid #fff;
+  }
+  #penguin-container.flip { transform: scaleX(-1); }
+  #penguin-container.flip .speech-bubble {
+    transform: translateX(-50%) scaleX(-1);
+  }
+  #penguin-container.flip .speech-bubble::after {
+    transform: translateX(-50%) scaleX(-1);
+  }
+
+  /* 脚印 */
+  .footprint {
+    position: fixed;
+    width: 10px; height: 13px;
+    border-radius: 50% 50% 50% 0;
+    background: rgba(100,120,100,0.13);
+    z-index: 4; pointer-events: none;
+    animation: fadeFootprint 4s forwards;
+  }
+  @keyframes fadeFootprint {
+    0% { opacity: 0.6; transform: scale(0.7); }
+    100% { opacity: 0; transform: scale(1.1); }
+  }
+
+  /* ===== 动画 ===== */
+  .anim-idle .p-body-w { animation: idleBob 2.5s ease-in-out infinite; }
+  @keyframes idleBob {
+    0%, 100% { transform: rotate(0deg); }
+    25% { transform: rotate(1.2deg); }
+    75% { transform: rotate(-1.2deg); }
+  }
+
+  .anim-walk .p-foot-l { animation: walkFootL 0.35s ease-in-out infinite; }
+  .anim-walk .p-foot-r { animation: walkFootR 0.35s ease-in-out infinite; }
+  @keyframes walkFootL {
+    0%, 100% { transform: rotate(0deg) translateY(0); }
+    50% { transform: rotate(-10deg) translateY(2px); }
+  }
+  @keyframes walkFootR {
+    0%, 100% { transform: rotate(0deg) translateY(0); }
+    50% { transform: rotate(10deg) translateY(2px); }
+  }
+  .anim-walk .p-body-w { animation: walkBody 0.35s ease-in-out infinite; }
+  @keyframes walkBody {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-2px); }
+  }
+  .anim-walk .p-wing-l { animation: walkWingL 0.35s ease-in-out infinite; }
+  .anim-walk .p-wing-r { animation: walkWingR 0.35s ease-in-out infinite; }
+  @keyframes walkWingL {
+    0%, 100% { transform: rotate(-3deg); }
+    50% { transform: rotate(6deg); }
+  }
+  @keyframes walkWingR {
+    0%, 100% { transform: rotate(3deg); }
+    50% { transform: rotate(-6deg); }
+  }
+
+  .anim-slide .p-foot-l,
+  .anim-slide .p-foot-r { animation: slideFeet 0.5s ease-in-out infinite; }
+  @keyframes slideFeet {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-3px); }
+    75% { transform: translateX(3px); }
+  }
+  .anim-slide .p-wing-l { animation: slideWing 0.5s ease-in-out infinite; }
+  .anim-slide .p-wing-r { animation: slideWing 0.5s ease-in-out infinite reverse; }
+  @keyframes slideWing {
+    0%, 100% { transform: rotate(20deg); }
+    50% { transform: rotate(35deg); }
+  }
+  .anim-slide .p-body-w { animation: slideBody 0.3s ease-in-out infinite; }
+  @keyframes slideBody {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-1px); }
+  }
+
+  .anim-jump .p-foot-l { transform: rotate(-15deg); }
+  .anim-jump .p-foot-r { transform: rotate(15deg); }
+  .anim-jump .p-wing-l { transform: rotate(40deg); }
+  .anim-jump .p-wing-r { transform: rotate(-40deg); }
+  #penguin-container.anim-jump #penguin-svg {
+    animation: jumpUp 0.5s ease-out;
+  }
+  @keyframes jumpUp {
+    0% { transform: translateY(0); }
+    30% { transform: translateY(-25px) scaleY(0.95); }
+    50% { transform: translateY(-30px) scaleY(0.9); }
+    70% { transform: translateY(-15px) scaleY(0.95); }
+    100% { transform: translateY(0) scaleY(1); }
+  }
+
+  .anim-scratch .p-wing-r { animation: scratchAnim 0.5s ease-in-out 2; }
+  @keyframes scratchAnim {
+    0%, 100% { transform: rotate(3deg); }
+    40% { transform: rotate(30deg) translate(-2px, -5px); }
+    80% { transform: rotate(25deg) translate(-1px, -3px); }
+  }
+
+  .anim-wave .p-wing-r { animation: waveAnim 0.4s ease-in-out infinite; }
+  @keyframes waveAnim {
+    0%, 100% { transform: rotate(3deg); }
+    50% { transform: rotate(-35deg); }
+  }
+
+  .anim-sleep .p-eye-open { display: none; }
+  .anim-sleep .p-eye-zzz { display: block; }
+  .anim-sleep .p-eye-ball { display: none; }
+  #penguin-container.anim-sleep #penguin-svg {
+    animation: sleepFloat 3s ease-in-out infinite;
+  }
+  @keyframes sleepFloat {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-4px); }
+  }
+
+  .anim-freeze .p-foot-l, .anim-freeze .p-foot-r,
+  .anim-freeze .p-body-w,
+  .anim-freeze .p-wing-l, .anim-freeze .p-wing-r { animation: none !important; }
+
+  #penguin-container.pop #penguin-svg {
+    animation: popBounce 0.4s ease-out;
+  }
+  @keyframes popBounce {
+    0% { transform: scale(1); }
+    30% { transform: scale(1.15); }
+    55% { transform: scale(0.93); }
+    75% { transform: scale(1.05); }
+    100% { transform: scale(1); }
+  }
+
+  #penguin-container.happy #penguin-svg {
+    animation: happySpin 0.6s ease-out;
+  }
+  @keyframes happySpin {
+    0% { transform: scale(1) rotate(0deg); }
+    20% { transform: scale(1.1) rotate(-4deg); }
+    40% { transform: scale(1.1) rotate(4deg); }
+    60% { transform: scale(1.1) rotate(-3deg); }
+    100% { transform: scale(1) rotate(0deg); }
+  }
+
+  .heart-particle {
+    position: fixed; font-size: 20px;
+    pointer-events: none; z-index: 50;
+    animation: floatHeart 1.3s ease-out forwards;
+  }
+  @keyframes floatHeart {
+    0% { opacity: 1; transform: translateY(0) scale(0.5); }
+    50% { opacity: 1; transform: translateY(-40px) scale(1.3); }
+    100% { opacity: 0; transform: translateY(-90px) scale(0.8); }
+  }
+
+  /* ===== 信息面板 ===== */
+  .info-panel {
+    position: fixed;
+    top: 16px; left: 50%;
+    transform: translateX(-50%);
+    z-index: 100;
+    background: rgba(255,255,255,0.88);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    padding: 10px 20px;
+    border-radius: 24px;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    box-shadow: 0 2px 16px rgba(0,0,0,0.08);
+    border: 1px solid rgba(255,255,255,0.4);
+    pointer-events: none;
+  }
+  .info-panel .mood {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .mood-dot {
+    display: inline-block;
+    width: 10px; height: 10px;
+    border-radius: 50%;
+  }
+  #actionLabel {
+    color: #666;
+    font-size: 13px;
+  }
+
+  /* ===== 侧边栏按钮 ===== */
+  #sidebar-toggle {
+    position: fixed;
+    top: 16px; right: 16px;
+    z-index: 200;
+    width: 42px; height: 42px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.4);
+    background: rgba(255,255,255,0.88);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    cursor: pointer;
+    font-size: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.10);
+    transition: transform 0.3s;
+    color: #333;
+  }
+  #sidebar-toggle:hover { transform: scale(1.1); }
+  #sidebar-toggle .coin-badge {
+    position: absolute;
+    top: -4px; right: -4px;
+    background: #ff9800;
+    color: #fff;
+    font-size: 10px;
+    font-weight: bold;
+    padding: 2px 6px;
+    border-radius: 10px;
+    min-width: 18px;
+    text-align: center;
+  }
+
+  /* ===== 侧边栏 ===== */
+  #sidebar {
+    position: fixed;
+    top: 0; right: 0;
+    width: 360px; max-width: 90vw;
+    height: 100vh;
+    z-index: 150;
+    background: rgba(255,255,255,0.95);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: -4px 0 24px rgba(0,0,0,0.12);
+    transform: translateX(100%);
+    transition: transform 0.35s cubic-bezier(0.4,0,0.2,1);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #sidebar.open { transform: translateX(0); }
+
+  #sidebar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 20px 12px;
+    border-bottom: 1px solid #eee;
+    flex-shrink: 0;
+  }
+  #sidebar-header h2 { font-size: 18px; color: #333; margin: 0; }
+  #sidebar-header .header-coins {
+    font-size: 15px;
+    color: #e67e22;
+    font-weight: bold;
+  }
+  #sidebar-close {
+    width: 32px; height: 32px;
+    border: none; background: #f0f0f0;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #sidebar-close:hover { background: #e0e0e0; }
+
+  /* 标签页 */
+  #sidebar-tabs {
+    display: flex;
+    border-bottom: 1px solid #eee;
+    flex-shrink: 0;
+  }
+  .sidebar-tab {
+    flex: 1;
+    padding: 10px 4px;
+    text-align: center;
+    font-size: 13px;
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    color: #999;
+    transition: color 0.2s, border-color 0.2s;
+    border-bottom: 2px solid transparent;
+  }
+  .sidebar-tab:hover { color: #666; }
+  .sidebar-tab.active {
+    color: #2c3e50;
+    border-bottom-color: #2c3e50;
+    font-weight: 600;
+  }
+  .sidebar-tab .tab-icon { font-size: 18px; display: block; margin-bottom: 2px; }
+
+  #sidebar-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+  }
+  #sidebar-content::-webkit-scrollbar { width: 4px; }
+  #sidebar-content::-webkit-scrollbar-thumb { background: #ddd; border-radius: 4px; }
+
+  /* ===== 日程面板 ===== */
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  .task-section-title {
+    font-size: 13px;
+    color: #888;
+    margin: 12px 0 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .task-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    background: #f8f9fa;
+    border-radius: 12px;
+    margin-bottom: 8px;
+    transition: opacity 0.3s, transform 0.2s;
+  }
+  .task-item:hover { transform: translateX(-2px); }
+  .task-item.completed {
+    opacity: 0.55;
+    background: #e8f5e9;
+  }
+  .task-item .task-check {
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    border: 2px solid #ccc;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #fff;
+    transition: all 0.2s;
+    font-size: 12px;
+  }
+  .task-item .task-check:hover { border-color: #4caf50; }
+  .task-item.completed .task-check {
+    background: #4caf50;
+    border-color: #4caf50;
+    color: #fff;
+  }
+  .task-item .task-info { flex: 1; min-width: 0; }
+  .task-item .task-name {
+    font-size: 14px;
+    font-weight: 500;
+    color: #333;
+  }
+  .task-item .task-meta {
+    font-size: 12px;
+    color: #999;
+    margin-top: 2px;
+  }
+  .task-item .task-reward {
+    font-size: 13px;
+    color: #e67e22;
+    font-weight: bold;
+    flex-shrink: 0;
+  }
+  .task-item .task-delete {
+    cursor: pointer;
+    color: #ccc;
+    font-size: 14px;
+    padding: 4px;
+    flex-shrink: 0;
+  }
+  .task-item .task-delete:hover { color: #e74c3c; }
+
+  .add-task-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    padding: 10px;
+    border: 2px dashed #ddd;
+    border-radius: 12px;
+    background: transparent;
+    cursor: pointer;
+    font-size: 13px;
+    color: #999;
+    transition: all 0.2s;
+    margin-top: 8px;
+  }
+  .add-task-btn:hover {
+    border-color: #2c3e50;
+    color: #2c3e50;
+  }
+
+  .empty-state {
+    text-align: center;
+    color: #bbb;
+    padding: 30px 0;
+    font-size: 14px;
+  }
+
+  /* ===== 商店面板 ===== */
+  .shop-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    background: #f8f9fa;
+    border-radius: 12px;
+    margin-bottom: 10px;
+    transition: all 0.2s;
+  }
+  .shop-item:hover { transform: translateX(-2px); }
+  .shop-item .shop-icon {
+    font-size: 28px;
+    width: 44px; height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #fff;
+    border-radius: 12px;
+    flex-shrink: 0;
+  }
+  .shop-item .shop-info { flex: 1; }
+  .shop-item .shop-name {
+    font-size: 14px;
+    font-weight: 500;
+    color: #333;
+  }
+  .shop-item .shop-desc {
+    font-size: 12px;
+    color: #999;
+    margin-top: 2px;
+  }
+  .shop-item .shop-buy {
+    padding: 6px 16px;
+    border-radius: 20px;
+    border: none;
+    font-size: 13px;
+    cursor: pointer;
+    background: #ff9800;
+    color: #fff;
+    font-weight: 600;
+    transition: all 0.2s;
+    flex-shrink: 0;
+  }
+  .shop-item .shop-buy:hover { background: #f57c00; transform: scale(1.05); }
+  .shop-item .shop-buy:disabled {
+    background: #e0e0e0;
+    color: #bbb;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  /* ===== 兑换码 ===== */
+  .redeem-section {
+    margin-bottom: 14px;
+    padding: 12px;
+    background: #fff8e1;
+    border-radius: 12px;
+    border: 1px solid #ffe082;
+  }
+  .redeem-section .redeem-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #e65100;
+    margin-bottom: 8px;
+  }
+  .redeem-row {
+    display: flex;
+    gap: 8px;
+  }
+  .redeem-row input {
+    flex: 1;
+    padding: 8px 12px;
+    border: 1px solid #ddd;
+    border-radius: 20px;
+    font-size: 13px;
+    outline: none;
+    text-transform: uppercase;
+  }
+  .redeem-row input:focus { border-color: #ff9800; }
+  .redeem-row button {
+    padding: 8px 18px;
+    border-radius: 20px;
+    border: none;
+    background: #ff9800;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .redeem-row button:hover { background: #f57c00; }
+
+  /* ===== 背包面板 ===== */
+  .inv-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    background: #f8f9fa;
+    border-radius: 12px;
+    margin-bottom: 8px;
+  }
+  .inv-item .inv-icon { font-size: 24px; width: 36px; text-align: center; }
+  .inv-item .inv-info { flex: 1; }
+  .inv-item .inv-name { font-size: 14px; color: #333; }
+  .inv-item .inv-count { font-size: 12px; color: #999; }
+  .inv-item .inv-use {
+    padding: 5px 14px;
+    border-radius: 16px;
+    border: none;
+    font-size: 12px;
+    cursor: pointer;
+    background: #4caf50;
+    color: #fff;
+    transition: all 0.2s;
+    flex-shrink: 0;
+  }
+  .inv-item .inv-use:hover { background: #388e3c; }
+
+  /* ===== 状态面板 ===== */
+  .stat-bar-group { margin-bottom: 14px; }
+  .stat-bar-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    color: #555;
+    margin-bottom: 4px;
+  }
+  .stat-bar {
+    height: 8px;
+    background: #eee;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .stat-bar-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.5s ease;
+  }
+  .stat-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .stat-row button {
+    flex: 1;
+    padding: 8px 6px;
+    border: none;
+    border-radius: 10px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .stat-row button:hover { transform: scale(1.03); }
+  .btn-feed { background: #ffccbc; color: #bf360c; }
+  .btn-play { background: #b3e5fc; color: #01579b; }
+  .btn-clean { background: #c8e6c9; color: #1b5e20; }
+  .btn-rest { background: #e1bee7; color: #4a148c; }
+
+  /* ===== 模态框 ===== */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 300;
+    background: rgba(0,0,0,0.3);
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+  .modal-overlay.show { display: flex; }
+  .modal-box {
+    background: #fff;
+    border-radius: 20px;
+    padding: 24px;
+    width: 360px; max-width: 88vw;
+    max-height: 80vh;
+    overflow-y: auto;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.15);
+  }
+  .modal-box h3 { font-size: 18px; margin-bottom: 16px; color: #333; }
+  .modal-box label {
+    display: block;
+    font-size: 13px;
+    color: #666;
+    margin-bottom: 4px;
+    margin-top: 12px;
+  }
+  .modal-box input, .modal-box select, .modal-box textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #ddd;
+    border-radius: 10px;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s;
+    box-sizing: border-box;
+  }
+  .modal-box input:focus, .modal-box select:focus { border-color: #2c3e50; }
+  .modal-box textarea { resize: vertical; min-height: 60px; }
+  .modal-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+    justify-content: flex-end;
+  }
+  .modal-actions button {
+    padding: 8px 20px;
+    border-radius: 20px;
+    border: none;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .modal-actions .btn-cancel { background: #f0f0f0; color: #666; }
+  .modal-actions .btn-cancel:hover { background: #e0e0e0; }
+  .modal-actions .btn-confirm { background: #2c3e50; color: #fff; }
+  .modal-actions .btn-confirm:hover { background: #1a252f; }
+
+  /* ===== 快速操作区 ===== */
+  .quick-actions {
+    position: fixed;
+    bottom: 24px; left: 50%;
+    transform: translateX(-50%);
+    z-index: 50;
+    display: flex;
+    gap: 4px;
+    background: rgba(255,255,255,0.92);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    padding: 6px 8px;
+    border-radius: 20px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.10);
+    border: 1px solid rgba(255,255,255,0.3);
+  }
+  .quick-action-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    padding: 6px 12px;
+    border-radius: 14px;
+    transition: all 0.2s;
+    font-size: 11px;
+    color: #555;
+  }
+  .quick-action-btn:hover {
+    background: #f0f4f8;
+    transform: translateY(-2px);
+  }
+  .quick-action-btn:active { transform: translateY(0); }
+  .quick-action-btn .qa-icon { font-size: 20px; }
+  .quick-action-btn .qa-label { font-size: 10px; color: #888; white-space: nowrap; }
+
+  /* ===== 通知 ===== */
+  .toast {
+    position: fixed;
+    top: 70px; left: 50%;
+    transform: translateX(-50%);
+    z-index: 400;
+    background: rgba(0,0,0,0.78);
+    color: #fff;
+    padding: 10px 22px;
+    border-radius: 24px;
+    font-size: 14px;
+    opacity: 0;
+    transition: opacity 0.3s, transform 0.3s;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .toast.show { opacity: 1; }
+
+  /* ===== 完成动画 ===== */
+  .coin-fly {
+    position: fixed;
+    font-size: 24px;
+    pointer-events: none;
+    z-index: 500;
+    animation: coinFly 1s ease-out forwards;
+  }
+  @keyframes coinFly {
+    0% { opacity: 1; transform: translateY(0) scale(1); }
+    100% { opacity: 0; transform: translateY(-80px) scale(1.5); }
+  }
+  .celebration {
+    position: fixed;
+    inset: 0;
+    z-index: 450;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 60px;
+    animation: celebAnim 1.2s ease-out forwards;
+  }
+  @keyframes celebAnim {
+    0% { opacity: 0; transform: scale(0.5); }
+    30% { opacity: 1; transform: scale(1.2); }
+    70% { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(0.8) translateY(-40px); }
+  }
+
+  /* ===== 主界面状态条 ===== */
+  #main-stats {
+    position: fixed;
+    top: 72px; left: 50%;
+    transform: translateX(-50%);
+    z-index: 90;
+    background: rgba(255,255,255,0.88);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    border-radius: 16px;
+    padding: 6px 14px;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+    border: 1px solid rgba(255,255,255,0.3);
+    font-size: 11px;
+    white-space: nowrap;
+    transition: opacity 0.3s;
+  }
+  #main-stats .ms-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  #main-stats .ms-icon { font-size: 13px; }
+  #main-stats .ms-bar-wrap {
+    width: 50px; height: 6px;
+    background: #eee;
+    border-radius: 3px;
+    overflow: hidden;
+    position: relative;
+  }
+  #main-stats .ms-bar {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.8s ease;
+  }
+  #main-stats .ms-val {
+    color: #888;
+    font-size: 10px;
+    min-width: 22px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  #main-stats .ms-bar-warn .ms-bar { background: #e74c3c !important; }
+  #main-stats .ms-bar-crit .ms-bar { background: #e74c3c !important; animation: msPulse 1s ease-in-out infinite; }
+  @keyframes msPulse {
+    0%, 100% { opacity: 0.7; }
+    50% { opacity: 1; }
+  }
+  /* 点击跳转到状态面板 */
+  #main-stats { cursor: pointer; }
+  #main-stats:hover { background: rgba(255,255,255,0.96); }
+
+  /* ===== 任务计时器 ===== */
+  #task-timer {
+    position: fixed;
+    top: 112px; left: 50%;
+    transform: translateX(-50%);
+    z-index: 90;
+    background: rgba(255,255,255,0.92);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    border-radius: 14px;
+    padding: 10px 18px;
+    min-width: 280px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+    border: 2px solid #2c3e50;
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+  }
+  #task-timer.active { display: flex; }
+  #task-timer.completed { border-color: #4caf50; }
+  #task-timer.completed #timer-bar-fill { background: #4caf50 !important; }
+  #timer-info {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 14px;
+    color: #333;
+  }
+  #timer-task-name { font-weight: 600; }
+  #timer-remaining {
+    font-size: 16px;
+    font-weight: bold;
+    color: #2c3e50;
+    font-variant-numeric: tabular-nums;
+  }
+  #timer-bar-wrap {
+    height: 10px;
+    background: #eee;
+    border-radius: 5px;
+    overflow: hidden;
+  }
+  #timer-bar-fill {
+    height: 100%;
+    border-radius: 5px;
+    background: linear-gradient(90deg, #4facfe, #00f2fe);
+    transition: width 1s linear;
+    width: 100%;
+  }
+  #timer-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 2px;
+  }
+  #timer-reward {
+    font-size: 14px;
+    color: #e67e22;
+    font-weight: bold;
+  }
+  #timer-claim-btn {
+    padding: 6px 20px;
+    font-size: 13px;
+  }
+
+  @keyframes timerPulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.03); }
+  }
+  #task-timer.active #timer-bar-fill {
+    animation: none;
+  }
+  #task-timer.completed #timer-claim-btn {
+    display: inline-block !important;
+    animation: timerPulse 1s ease-in-out 3;
+  }
+
+  /* ===== 开始菜单 ===== */
+  #start-menu {
+    position: fixed; inset: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    transition: opacity 0.6s, transform 0.6s;
+  }
+  #start-menu.hidden {
+    opacity: 0;
+    transform: scale(1.05);
+    pointer-events: none;
+  }
+  #start-menu .menu-card {
+    background: rgba(255,255,255,0.95);
+    backdrop-filter: blur(12px);
+    border-radius: 28px;
+    padding: 36px 40px;
+    width: 400px;
+    max-width: 88vw;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+    text-align: center;
+  }
+  #start-menu .menu-title {
+    font-size: 32px;
+    margin-bottom: 4px;
+  }
+  #start-menu .menu-subtitle {
+    color: #999;
+    font-size: 14px;
+    margin-bottom: 24px;
+  }
+  #start-menu .menu-field {
+    margin-bottom: 16px;
+    text-align: left;
+  }
+  #start-menu .menu-field label {
+    display: block;
+    font-size: 13px;
+    color: #666;
+    margin-bottom: 5px;
+    font-weight: 500;
+  }
+  #start-menu .menu-field input,
+  #start-menu .menu-field select {
+    width: 100%;
+    padding: 10px 14px;
+    border: 2px solid #e0e0e0;
+    border-radius: 14px;
+    font-size: 15px;
+    outline: none;
+    transition: border-color 0.2s;
+    box-sizing: border-box;
+  }
+  #start-menu .menu-field input:focus,
+  #start-menu .menu-field select:focus {
+    border-color: #667eea;
+  }
+  #start-menu .color-options {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  #start-menu .color-opt {
+    width: 40px; height: 40px;
+    border-radius: 50%;
+    border: 3px solid transparent;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  #start-menu .color-opt:hover { transform: scale(1.1); }
+  #start-menu .color-opt.selected { border-color: #333; transform: scale(1.15); }
+  #start-menu .start-btn {
+    width: 100%;
+    padding: 12px;
+    border: none;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: #fff;
+    font-size: 18px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.3s;
+    margin-top: 8px;
+  }
+  #start-menu .start-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(102,126,234,0.4);
+  }
+
+  /* ===== 提醒按钮 ===== */
+  #remind-btn {
+    position: fixed;
+    bottom: 80px; right: 24px;
+    z-index: 50;
+    width: 44px; height: 44px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255,255,255,0.9);
+    backdrop-filter: blur(6px);
+    box-shadow: 0 2px 12px rgba(0,0,0,0.10);
+    cursor: pointer;
+    font-size: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+    color: #333;
+  }
+  #remind-btn:hover { transform: scale(1.12); }
+  #remind-btn.has-tasks {
+    background: #ff9800;
+    color: #fff;
+    animation: remindPulse 2s ease-in-out infinite;
+  }
+  @keyframes remindPulse {
+    0%, 100% { transform: scale(1); box-shadow: 0 2px 12px rgba(255,152,0,0.2); }
+    50% { transform: scale(1.08); box-shadow: 0 4px 24px rgba(255,152,0,0.4); }
+  }
+
+  @media (max-width: 600px) {
+    #penguin-svg { width: 90px; height: 112px; }
+    .info-panel { font-size: 12px; padding: 8px 14px; }
+    #main-stats {
+      top: 66px;
+      padding: 4px 10px;
+      gap: 6px;
+      font-size: 10px;
+    }
+    #main-stats .ms-bar-wrap { width: 32px; height: 5px; }
+    #main-stats .ms-val { min-width: 16px; font-size: 9px; }
+  }
+
+  /* ==================================================================
+     🐧 多人联机 — 大厅 / 远端企鹅 / 通知
+     ================================================================== */
+
+  /* ── 大厅界面 ── */
+  #lobby-area {
+    position: fixed;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 9998;
+    background: rgba(255,255,255,0.96);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-radius: 28px;
+    padding: 32px 36px;
+    width: 400px; max-width: 90vw;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.25);
+    text-align: center;
+    display: none;
+  }
+  #lobby-area.show { display: block; }
+  #lobby-area h2 { font-size: 22px; margin-bottom: 6px; color: #333; }
+  #lobby-area .lobby-sub { color: #999; font-size: 14px; margin-bottom: 20px; }
+  #lobby-area .lobby-btn {
+    display: block;
+    width: 100%;
+    padding: 12px;
+    border: none;
+    border-radius: 16px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.3s;
+    margin-bottom: 12px;
+  }
+  #lobby-area .lobby-btn.primary {
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: #fff;
+  }
+  #lobby-area .lobby-btn.primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(102,126,234,0.4);
+  }
+  #lobby-area .lobby-btn.secondary {
+    background: #f0f0f0;
+    color: #555;
+  }
+  #lobby-area .lobby-btn.secondary:hover { background: #e0e0e0; }
+  #lobby-area .lobby-btn.danger {
+    background: #ff5252;
+    color: #fff;
+  }
+  #lobby-area .lobby-btn.danger:hover { background: #d32f2f; }
+  #lobby-area .lobby-input {
+    width: 100%;
+    padding: 12px 14px;
+    border: 2px solid #e0e0e0;
+    border-radius: 14px;
+    font-size: 18px;
+    text-align: center;
+    letter-spacing: 6px;
+    text-transform: uppercase;
+    outline: none;
+    transition: border-color 0.2s;
+    box-sizing: border-box;
+    margin-bottom: 12px;
+  }
+  #lobby-area .lobby-input:focus { border-color: #667eea; }
+  #lobby-area .lobby-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: #ccc;
+    font-size: 13px;
+    margin: 16px 0;
+  }
+  #lobby-area .lobby-divider::before,
+  #lobby-area .lobby-divider::after {
+    content: '';
+    flex: 1;
+    border-top: 1px solid #eee;
+  }
+  #lobby-area .lobby-room-code {
+    font-size: 32px;
+    font-weight: 800;
+    letter-spacing: 8px;
+    color: #667eea;
+    margin: 12px 0;
+    padding: 10px;
+    background: #f5f5ff;
+    border-radius: 12px;
+  }
+  #lobby-area .lobby-players {
+    text-align: left;
+    margin: 12px 0;
+    padding: 0;
+    list-style: none;
+    max-height: 160px;
+    overflow-y: auto;
+  }
+  #lobby-area .lobby-players li {
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: #f8f9fa;
+    margin-bottom: 6px;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  #lobby-area .lobby-players li .lobby-color-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  #lobby-area .lobby-players li .lobby-me-tag {
+    font-size: 10px;
+    background: #667eea;
+    color: #fff;
+    padding: 1px 6px;
+    border-radius: 8px;
+    margin-left: auto;
+  }
+  #lobby-status {
+    position: fixed;
+    top: 16px; left: 16px;
+    z-index: 100;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    background: rgba(255,255,255,0.88);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 12px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+    border: 1px solid rgba(255,255,255,0.3);
+    cursor: pointer;
+    color: #555;
+  }
+  #lobby-status.show { display: flex; }
+  #lobby-status .ls-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: #4caf50;
+    animation: lsPulse 2s ease-in-out infinite;
+  }
+  @keyframes lsPulse {
+    0%, 100% { opacity: 0.4; }
+    50% { opacity: 1; }
+  }
+
+  /* ── 远端企鹅容器 ── */
+  #remote-penguins {
+    position: fixed;
+    inset: 0;
+    z-index: 9;
+    pointer-events: none;
+  }
+  .remote-penguin {
+    position: absolute;
+    pointer-events: auto;
+    transition: left 0.08s linear, top 0.08s linear;
+  }
+  .remote-penguin.flip { transform: scaleX(-1); }
+  .remote-penguin .rp-name {
+    position: absolute;
+    top: -24px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.55);
+    color: #fff;
+    padding: 2px 10px;
+    border-radius: 10px;
+    font-size: 11px;
+    white-space: nowrap;
+    pointer-events: none;
+    backdrop-filter: blur(4px);
+  }
+  .remote-penguin .rp-svg {
+    width: 80px;
+    height: 100px;
+    display: block;
+    overflow: visible;
+    opacity: 0.85;
+  }
+  .remote-penguin .rp-speech {
+    position: absolute;
+    top: -50px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #fff;
+    color: #333;
+    padding: 4px 12px;
+    border-radius: 14px;
+    font-size: 12px;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.10);
+    opacity: 0;
+    transition: opacity 0.3s;
+    pointer-events: none;
+    border: 1px solid #e0e0e0;
+  }
+  .remote-penguin .rp-speech.show { opacity: 1; }
+  .remote-penguin .rp-speech::after {
+    content: '';
+    position: absolute;
+    bottom: -6px;
+    left: 50%;
+    transform: translateX(-50%);
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+    border-top: 6px solid #fff;
+  }
+
+  /* ── 远程通知 ── */
+  #multi-notifications {
+    position: fixed;
+    bottom: 84px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 400;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .multi-toast {
+    background: rgba(44,62,80,0.92);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: #fff;
+    padding: 10px 20px;
+    border-radius: 20px;
+    font-size: 13px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+    animation: multiToastIn 0.4s ease-out;
+    pointer-events: auto;
+    max-width: 80vw;
+    text-align: center;
+  }
+  @keyframes multiToastIn {
+    0% { opacity: 0; transform: translateY(20px) scale(0.9); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+  }
+</style>
+</head>
+<body>
+
+<!-- ===== 开始菜单 ===== -->
+<div id="start-menu">
+  <div class="menu-card">
+    <div class="menu-title">🐧</div>
+    <div class="menu-subtitle" id="menuSubtitle">欢迎来到企鹅世界！先给你的企鹅起个名字吧</div>
+
+    <div class="menu-field">
+      <label id="menuNameLabel">🐧 企鹅名字</label>
+      <input id="petNameInput" placeholder="输入名字..." maxlength="12" autofocus />
+    </div>
+
+    <div class="menu-field">
+      <label id="menuColorLabel">🎨 背景主题</label>
+      <div class="color-options" id="colorOptions">
+        <div class="color-opt selected" data-bg="#c8dce6" style="background:#c8dce6;" title="冰蓝"></div>
+        <div class="color-opt" data-bg="#1a1a2e" style="background:#1a1a2e;" title="深空"></div>
+        <div class="color-opt" data-bg="#2d5a27" style="background:#2d5a27;" title="森林"></div>
+        <div class="color-opt" data-bg="#ffe0b2" style="background:#ffe0b2;" title="暖阳"></div>
+        <div class="color-opt" data-bg="#e8d5b7" style="background:#e8d5b7;" title="复古"></div>
+        <div class="color-opt" data-bg="#f3e5f5" style="background:#f3e5f5;" title="粉紫"></div>
+      </div>
+    </div>
+
+
+    <button class="start-btn" id="startBtn" onclick="window.startGame()">🚀 开始冒险</button>
+  </div>
+</div>
+
+<!-- ===== 提醒按钮 ===== -->
+<button type="button" id="remind-btn" title="任务提醒">🔔</button>
+
+<!-- ===== 俯视冰面背景 ===== -->
+<div class="ice-floor"></div>
+<div id="crackLayer"></div>
+<div id="snowLayer"></div>
+<div id="holeLayer"></div>
+<div id="shineLayer"></div>
+<div id="decoPrintLayer"></div>
+
+<div class="info-panel" id="infoPanel">
+  <span>🐧 电子企鹅</span>
+  <span class="mood">
+    <span class="mood-dot" id="moodDot" style="background:#4caf50"></span>
+    <span class="mood-label" id="moodLabel">开心</span>
+  </span>
+  <span id="actionLabel">溜达中…</span>
+</div>
+
+<!-- ===== 主界面状态条 ===== -->
+<div id="main-stats" title="点击查看详细状态">
+  <span class="ms-item"><span class="ms-icon">🍽️</span><span class="ms-bar-wrap"><span class="ms-bar" id="ms-hunger" style="width:80%;background:#4caf50;width:80%"></span></span><span class="ms-val" id="ms-hunger-val">80</span></span>
+  <span class="ms-item"><span class="ms-icon">😊</span><span class="ms-bar-wrap"><span class="ms-bar" id="ms-happiness" style="width:80%;background:#2196f3;width:80%"></span></span><span class="ms-val" id="ms-happiness-val">80</span></span>
+  <span class="ms-item"><span class="ms-icon">⚡</span><span class="ms-bar-wrap"><span class="ms-bar" id="ms-energy" style="width:80%;background:#9c27b0;width:80%"></span></span><span class="ms-val" id="ms-energy-val">80</span></span>
+  <span class="ms-item"><span class="ms-icon">🧼</span><span class="ms-bar-wrap"><span class="ms-bar" id="ms-cleanliness" style="width:80%;background:#00bcd4;width:80%"></span></span><span class="ms-val" id="ms-cleanliness-val">80</span></span>
+</div>
+
+<!-- ===== 任务计时器 ===== -->
+<div id="task-timer">
+  <div id="timer-info">
+    <span id="timer-task-name"></span>
+    <span id="timer-remaining"></span>
+  </div>
+  <div id="timer-bar-wrap"><div id="timer-bar-fill"></div></div>
+  <div id="timer-actions">
+    <span id="timer-reward">🪙 ?</span>
+    <button class="btn-confirm" id="timer-claim-btn" style="display:none;">✅ 领取金币</button>
+  </div>
+</div>
+
+<div id="penguin-container" class="anim-idle">
+  <div class="speech-bubble" id="speechBubble"></div>
+  <svg id="penguin-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150">
+    <defs>
+      <radialGradient id="bodyGrad" cx="50%" cy="60%" r="50%">
+        <stop offset="0%" stop-color="#34495e"/>
+        <stop offset="100%" stop-color="#1a252f"/>
+      </radialGradient>
+      <radialGradient id="headGrad" cx="50%" cy="55%" r="50%">
+        <stop offset="0%" stop-color="#3d566e"/>
+        <stop offset="100%" stop-color="#1a252f"/>
+      </radialGradient>
+      <radialGradient id="eyeGrad" cx="35%" cy="30%" r="60%">
+        <stop offset="0%" stop-color="#333"/>
+        <stop offset="100%" stop-color="#000"/>
+      </radialGradient>
+    </defs>
+
+    <!-- 翅膀（身体后面） -->
+    <g class="p-wing p-wing-l">
+      <path d="M22,75 Q6,84 8,106 Q10,113 16,110 Q24,102 24,88 Z" fill="#1a252f" stroke="#111" stroke-width="0.5"/>
+    </g>
+    <g class="p-wing p-wing-r">
+      <path d="M98,75 Q114,84 112,106 Q110,113 104,110 Q96,102 96,88 Z" fill="#1a252f" stroke="#111" stroke-width="0.5"/>
+    </g>
+
+    <!-- 脚 -->
+    <g class="p-foot p-foot-l">
+      <ellipse cx="32" cy="138" rx="14" ry="8" fill="#e67e22"/>
+      <ellipse cx="28" cy="136" rx="6" ry="4" fill="#d35400" opacity="0.3"/>
+    </g>
+    <g class="p-foot p-foot-r">
+      <ellipse cx="88" cy="138" rx="14" ry="8" fill="#e67e22"/>
+      <ellipse cx="92" cy="136" rx="6" ry="4" fill="#d35400" opacity="0.3"/>
+    </g>
+
+    <!-- 身体 -->
+    <g class="p-body-w">
+      <ellipse class="p-body" cx="60" cy="95" rx="40" ry="45" fill="url(#bodyGrad)"/>
+      <ellipse cx="60" cy="100" rx="24" ry="32" fill="#f5f5f5"/>
+      <ellipse cx="60" cy="105" rx="18" ry="24" fill="#ffffff" opacity="0.8"/>
+    </g>
+
+    <!-- 头部 -->
+    <g class="p-head-g">
+      <ellipse cx="60" cy="42" rx="35" ry="34" fill="url(#headGrad)"/>
+      <ellipse cx="60" cy="44" rx="26" ry="24" fill="#f0f0f0"/>
+
+      <!-- 眼睛 -->
+      <g class="p-eye p-eye-l">
+        <ellipse cx="48" cy="38" rx="8" ry="9" fill="url(#eyeGrad)"/>
+        <circle class="p-eye-ball" cx="50" cy="36" r="3" fill="#fff"/>
+        <circle class="p-eye-ball" cx="46" cy="39" r="1.2" fill="#fff" opacity="0.6"/>
+      </g>
+      <g class="p-eye p-eye-r">
+        <ellipse cx="72" cy="38" rx="8" ry="9" fill="url(#eyeGrad)"/>
+        <circle class="p-eye-ball" cx="74" cy="36" r="3" fill="#fff"/>
+        <circle class="p-eye-ball" cx="70" cy="39" r="1.2" fill="#fff" opacity="0.6"/>
+      </g>
+
+      <g class="p-eye-zzz" style="display:none">
+        <path d="M44,38 Q42,35 46,36 Q44,33 48,34" stroke="#555" stroke-width="1.5" fill="none"/>
+        <path d="M68,38 Q66,35 70,36 Q68,33 72,34" stroke="#555" stroke-width="1.5" fill="none"/>
+      </g>
+
+      <!-- 嘴巴 -->
+      <path d="M55,48 L65,48 L60,55 Z" fill="#e67e22" stroke="#d35400" stroke-width="0.5"/>
+      <path d="M57,49 L63,49 L60,53 Z" fill="#f39c12"/>
+
+      <!-- 腮红 -->
+      <ellipse cx="39" cy="46" rx="6" ry="4" fill="#ffaaaa" opacity="0.35"/>
+      <ellipse cx="81" cy="46" rx="6" ry="4" fill="#ffaaaa" opacity="0.35"/>
+
+      <!-- 头顶绒毛 -->
+      <path d="M52,11 Q55,2 60,6 Q58,4 62,8" stroke="#2c3e50" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <path d="M58,8 Q62,0 66,6 Q64,3 68,7" stroke="#2c3e50" stroke-width="2" fill="none" stroke-linecap="round"/>
+    </g>
+  </svg>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  const container = document.getElementById('penguin-container');
+  const penguinSvg = document.getElementById('penguin-svg');
+  const speechBubble = document.getElementById('speechBubble');
+  const moodDot = document.getElementById('moodDot');
+  const moodLabel = document.getElementById('moodLabel');
+  const actionLabel = document.getElementById('actionLabel');
+
+  // ============== 配置 ==============
+  const WALK_SPEED = 1.6;
+  const SLIDE_SPEED = 2.8;
+  const FRAME_MS = 30;
+  const MIN_PAUSE_MS = 1200;
+  const MAX_PAUSE_MS = 4000;
+  const MIN_MOVE_MS = 1500;
+  const MAX_MOVE_MS = 4500;
+
+  const PADDING = 30;
+
+  const SPEECHES = [
+    '🐧 好冷~', '❄️ 想吃鱼', '👋 嗨！', '😊 嘿嘿',
+    '💤 想睡觉…', '🌟 看我滑', '⛸️ 溜冰啦', '🐟 鱼鱼~',
+    '🎵 啦啦啦', '🧊 冰冰的', '🤔 嗯…', '🥚 我不是蛋！',
+    '🌊 想去游泳', '☃️ 堆雪人', '❤️ 爱你们', '👀 看什么看',
+    '🚶 走一走', '🌍 世界好大',
+  ];
+
+  const MOODS = {
+    idle:    { color: '#4caf50', label: '平静' },
+    happy:   { color: '#ff9800', label: '开心' },
+    excited: { color: '#e91e63', label: '兴奋' },
+    sleepy:  { color: '#9e9e9e', label: '困倦' },
+    silly:   { color: '#2196f3', label: '调皮' },
+  };
+
+  const state = {
+    anim: 'idle',
+    flip: false,
+    x: 100,
+    y: 200,
+    targetX: null,
+    targetY: null,
+    moving: false,
+    canAct: true,
+    blinkTimer: null,
+    footToggle: 0,
+  };
+
+  let moveIntervalId = null;
+
+  function rand(min, max) { return Math.random() * (max - min) + min; }
+  function randInt(min, max) { return Math.floor(rand(min, max + 1)); }
+
+  function setAnim(name) {
+    container.className = container.className.split(' ').filter(c => !c.startsWith('anim-')).join(' ');
+    if (name) container.classList.add('anim-' + name);
+    state.anim = name;
+  }
+
+  function setMood(key) {
+    const m = MOODS[key] || MOODS.idle;
+    moodDot.style.background = m.color;
+    moodLabel.textContent = m.label;
+  }
+
+  function setAction(text) { actionLabel.textContent = text; }
+
+  function showSpeech(text, duration) {
+    speechBubble.textContent = text;
+    speechBubble.classList.add('show');
+    clearTimeout(speechBubble._hideTimer);
+    speechBubble._hideTimer = setTimeout(() => speechBubble.classList.remove('show'), duration || 2500);
+  }
+
+  function randomSpeech() { return SPEECHES[randInt(0, SPEECHES.length - 1)]; }
+
+  function setFlip(f) {
+    state.flip = f;
+    container.classList.toggle('flip', f);
+  }
+
+  function getBounds() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    return {
+      minX: PADDING, maxX: w - 120 - PADDING,
+      minY: 20,      maxY: h - 150 - PADDING,
+    };
+  }
+
+  function clampPoint(x, y) {
+    const b = getBounds();
+    return {
+      x: Math.max(b.minX, Math.min(b.maxX, x)),
+      y: Math.max(b.minY, Math.min(b.maxY, y)),
+    };
+  }
+
+  function updatePosition() {
+    container.style.left = state.x + 'px';
+    container.style.top  = state.y + 'px';
+  }
+
+  function scheduleBlink() {
+    clearTimeout(state.blinkTimer);
+    state.blinkTimer = setTimeout(() => {
+      const balls = penguinSvg.querySelectorAll('.p-eye-ball');
+      balls.forEach(b => b.style.opacity = '0');
+      setTimeout(() => {
+        balls.forEach(b => b.style.opacity = '1');
+        scheduleBlink();
+      }, 110);
+    }, rand(1500, 5000));
+  }
+
+  function leaveFootprint(px, py) {
+    const fp = document.createElement('div');
+    fp.className = 'footprint';
+    const off = state.flip ? 30 : 90;
+    fp.style.left = (px + off + rand(-4,4)) + 'px';
+    fp.style.top  = (py + 138 + rand(-2,2)) + 'px';
+    fp.style.transform = `rotate(${rand(-15,15)}deg)`;
+    document.body.appendChild(fp);
+    setTimeout(() => fp.remove(), 4000);
+  }
+
+  function spawnHearts(count) {
+    for (let i = 0; i < count; i++) {
+      setTimeout(() => {
+        const h = document.createElement('div');
+        h.className = 'heart-particle';
+        h.textContent = ['❤️','💕','💖','💗','✨'][randInt(0, 4)];
+        h.style.left = (state.x + rand(10, 80)) + 'px';
+        h.style.top  = (state.y - rand(10, 30)) + 'px';
+        document.body.appendChild(h);
+        setTimeout(() => h.remove(), 1300);
+      }, i * 90);
+    }
+  }
+
+  // ============== 动作 ==============
+  function doIdle() {
+    setAnim('idle'); setMood('idle'); setAction('发呆中…');
+    state.moving = false; state.targetX = null; state.targetY = null;
+  }
+
+  function doWalk(tx, ty) {
+    const c = clampPoint(tx, ty);
+    state.targetX = c.x; state.targetY = c.y;
+    state.moving = 'walk';
+    setAnim('walk'); setMood('idle'); setAction('散步中…');
+    setFlip(c.x < state.x);
+  }
+
+  function doSlide(tx, ty) {
+    const c = clampPoint(tx, ty);
+    state.targetX = c.x; state.targetY = c.y;
+    state.moving = 'slide';
+    setAnim('slide'); setMood('excited'); setAction('溜冰中 ⛸️');
+    setFlip(c.x < state.x);
+  }
+
+  function doJump() {
+    setAnim('jump'); setMood('happy'); setAction('跳一跳！');
+    state.moving = false;
+    setTimeout(() => { if (state.anim === 'jump') nextAction(); }, 600);
+  }
+
+  function doScratch() {
+    setAnim('scratch'); setMood('silly'); setAction('挠头中🤔');
+    state.moving = false;
+    setTimeout(() => { if (state.anim === 'scratch') nextAction(); }, 1400);
+  }
+
+  function doWave() {
+    setAnim('wave'); setMood('happy'); setAction('打招呼👋');
+    state.moving = false;
+    setTimeout(() => { if (state.anim === 'wave') nextAction(); }, 1800);
+  }
+
+  function doSleep() {
+    setAnim('sleep'); setMood('sleepy'); setAction('Zzz…💤');
+    state.moving = false;
+  }
+
+  function doFreeze() {
+    setAnim('freeze'); setMood('idle'); setAction('冻住了🧊');
+    state.moving = false;
+  }
+
+  function randomTarget() {
+    const b = getBounds();
+    return { x: rand(b.minX, b.maxX), y: rand(b.minY, b.maxY) };
+  }
+
+  function pickNextAction() {
+    if (!state.canAct) return;
+    const roll = Math.random();
+
+    if (roll < 0.07) {
+      showSpeech('💤 Zzz…', 3000);
+      doSleep();
+      setTimeout(() => { if (state.anim === 'sleep') nextAction(); }, rand(3000, 6000));
+      return;
+    }
+    if (roll < 0.13) {
+      showSpeech('🧊 好冷…', 2000);
+      doFreeze();
+      setTimeout(() => { if (state.anim === 'freeze') nextAction(); }, rand(1500, 3000));
+      return;
+    }
+    if (roll < 0.68) {
+      const t = randomTarget();
+      if (Math.random() < 0.25) {
+        showSpeech('⛸️ 滑呀滑~', 2500);
+        doSlide(t.x, t.y);
+      } else {
+        doWalk(t.x, t.y);
+      }
+      return;
+    }
+    if (roll < 0.78) {
+      showSpeech(randomSpeech(), 2500);
+      doWave();
+    } else if (roll < 0.86) {
+      doScratch();
+    } else if (roll < 0.94) {
+      showSpeech('🐟 想吃鱼~', 2000);
+      doJump();
+    } else {
+      showSpeech('❄️ 好冷呀', 2000);
+      doFreeze();
+      setTimeout(() => { if (state.anim === 'freeze') nextAction(); }, rand(1200, 2500));
+    }
+  }
+
+  function nextAction() {
+    if (state.moving) return;
+    const pause = rand(MIN_PAUSE_MS, MAX_PAUSE_MS);
+    doIdle();
+    setTimeout(pickNextAction, pause);
+    scheduleBlink();
+  }
+
+  function startMoveLoop() {
+    if (moveIntervalId) return;
+    let footprintCounter = 0;
+
+    moveIntervalId = setInterval(() => {
+      if (!state.moving || state.targetX === null) return;
+
+      const dx = state.targetX - state.x;
+      const dy = state.targetY - state.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const speed = state.moving === 'slide' ? SLIDE_SPEED : WALK_SPEED;
+
+      if (dist < speed * 0.8) {
+        state.x = state.targetX;
+        state.y = state.targetY;
+        state.moving = false;
+        state.targetX = null; state.targetY = null;
+        updatePosition();
+        setAnim('idle');
+        if (Math.random() < 0.35) showSpeech(randomSpeech(), 2000);
+        setTimeout(nextAction, rand(600, 1800));
+        return;
+      }
+
+      const nx = dx / dist;
+      const ny = dy / dist;
+      state.x += nx * speed;
+      state.y += ny * speed;
+      const c = clampPoint(state.x, state.y);
+      state.x = c.x; state.y = c.y;
+      updatePosition();
+
+      if (state.moving === 'walk') {
+        footprintCounter++;
+        if (footprintCounter % 4 === 0) {
+          leaveFootprint(state.x, state.y);
+        }
+      }
+    }, FRAME_MS);
+  }
+
+  // ============== 点击交互 ==============
+  container.addEventListener('click', function(e) {
+    e.stopPropagation();
+    state.moving = false; state.targetX = null; state.targetY = null;
+    state.canAct = false;
+    setTimeout(() => { state.canAct = true; }, 500);
+
+    const interactions = [
+      () => {
+        showSpeech('🥰 嘿嘿~', 2000);
+        container.classList.add('happy');
+        setMood('happy'); setAction('开心！');
+        spawnHearts(5);
+        setTimeout(() => {
+          container.classList.remove('happy');
+          state.canAct = true;
+          nextAction();
+        }, 800);
+      },
+      () => {
+        showSpeech('🎵 啦啦啦~', 2000);
+        doJump();
+        setTimeout(() => { state.canAct = true; }, 700);
+      },
+      () => {
+        showSpeech('👋 你好呀！', 2000);
+        doWave();
+        setTimeout(() => { state.canAct = true; }, 2000);
+      },
+      () => {
+        showSpeech('🧊 戳我干嘛', 2000);
+        container.classList.add('pop');
+        setMood('silly'); setAction('被戳了！');
+        setTimeout(() => {
+          container.classList.remove('pop');
+          state.canAct = true;
+          nextAction();
+        }, 600);
+      },
+    ];
+    interactions[randInt(0, interactions.length - 1)]();
+  });
+
+  // ============== 窗口缩放 ==============
+  window.addEventListener('resize', () => {
+    const c = clampPoint(state.x, state.y);
+    state.x = c.x; state.y = c.y;
+    updatePosition();
+    if (state.targetX !== null && state.targetY !== null) {
+      const tc = clampPoint(state.targetX, state.targetY);
+      state.targetX = tc.x; state.targetY = tc.y;
+    }
+  });
+
+  // ============== 雪花 ==============
+  function createSnowflakes() {
+    const flakes = ['❄','❅','❆','✦'];
+    for (let i = 0; i < 25; i++) {
+      const el = document.createElement('div');
+      el.className = 'snowflake';
+      el.textContent = flakes[i % flakes.length];
+      el.style.left = rand(0, 100) + '%';
+      el.style.fontSize = rand(12, 26) + 'px';
+      el.style.animationDuration = rand(8, 20) + 's';
+      el.style.animationDelay = rand(0, 20) + 's';
+      document.body.appendChild(el);
+    }
+  }
+  createSnowflakes();
+
+  // ============== 俯视背景装饰：冰裂缝、雪堆、冰洞、反光 ==============
+
+  function createIceCracks() {
+    const layer = document.getElementById('crackLayer');
+    if (!layer) return;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    for (let i = 0; i < 10; i++) {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'ice-crack');
+      const cx = rand(0, w);
+      const cy = rand(40, h - 40);
+      svg.style.left = (cx - 40) + 'px';
+      svg.style.top  = (cy - 30) + 'px';
+      svg.style.width  = '80px';
+      svg.style.height = '60px';
+      svg.style.animationDelay = rand(0, 6) + 's';
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('class', 'ice-crack-line');
+      const x1 = rand(10, 30);
+      const y1 = rand(10, 50);
+      const x2 = x1 + rand(20, 50);
+      const y2 = y1 + rand(-20, 20);
+      const x3 = x2 + rand(-15, 15);
+      const y3 = y2 + rand(5, 25);
+      const xb = (x1 + x2) / 2 + rand(-10, 10);
+      const yb = (y1 + y2) / 2 + rand(-10, 10);
+      const d = `M${x1},${y1} Q${xb},${yb} ${x2},${y2} M${x2},${y2} L${x3},${y3}`;
+      path.setAttribute('d', d);
+      svg.appendChild(path);
+      layer.appendChild(svg);
+    }
+  }
+
+  function createSnowPatches() {
+    const layer = document.getElementById('snowLayer');
+    if (!layer) return;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    for (let i = 0; i < 15; i++) {
+      const p = document.createElement('div');
+      p.className = 'snow-patch';
+      const size = rand(30, 120);
+      p.style.width  = size + 'px';
+      p.style.height = (size * rand(0.5, 0.8)) + 'px';
+      p.style.left = rand(0, w - size) + 'px';
+      p.style.top  = rand(30, h - size - 30) + 'px';
+      p.style.background = 'radial-gradient(ellipse at 50% 50%, rgba(255,255,255,0.2), transparent 70%)';
+      p.style.animationDelay = rand(0, 8) + 's';
+      p.style.animationDuration = rand(8, 16) + 's';
+      layer.appendChild(p);
+    }
+  }
+
+  function createIceHoles() {
+    const layer = document.getElementById('holeLayer');
+    if (!layer) return;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    for (let i = 0; i < 4; i++) {
+      const hole = document.createElement('div');
+      hole.className = 'ice-hole';
+      const size = rand(30, 70);
+      hole.style.width = hole.style.height = size + 'px';
+      hole.style.left = rand(30, w - size - 30) + 'px';
+      hole.style.top  = rand(40, h - size - 40) + 'px';
+      hole.style.animationDelay = rand(0, 4) + 's';
+      layer.appendChild(hole);
+    }
+  }
+
+  function createIceShines() {
+    const layer = document.getElementById('shineLayer');
+    if (!layer) return;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    for (let i = 0; i < 6; i++) {
+      const s = document.createElement('div');
+      s.className = 'ice-shine';
+      const size = rand(40, 120);
+      s.style.width = s.style.height = size + 'px';
+      s.style.left = rand(20, w - size - 20) + 'px';
+      s.style.top  = rand(30, h - size - 30) + 'px';
+      s.style.animationDelay = rand(0, 3) + 's';
+      layer.appendChild(s);
+    }
+  }
+
+  function createDecoPrints() {
+    const layer = document.getElementById('decoPrintLayer');
+    if (!layer) return;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    for (let i = 0; i < 12; i++) {
+      const div = document.createElement('div');
+      div.className = 'deco-print';
+      div.style.left = rand(0, w - 20) + 'px';
+      div.style.top  = rand(0, h - 20) + 'px';
+      div.style.transform = 'rotate(' + rand(0, 360) + 'deg)';
+      div.innerHTML = '<svg viewBox="0 0 14 18"><ellipse cx="7" cy="14" rx="6" ry="4" fill="currentColor"/><circle cx="7" cy="4" r="3" fill="currentColor"/></svg>';
+      layer.appendChild(div);
+    }
+  }
+
+  createIceCracks();
+  createSnowPatches();
+  createIceHoles();
+  createIceShines();
+  createDecoPrints();
+
+  // 窗口缩放时重建装饰
+  let resizeTimer;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      ['crackLayer','snowLayer','holeLayer','shineLayer','decoPrintLayer'].forEach(function(id) {
+        var el = document.getElementById(id);
+        if (el) el.innerHTML = '';
+      });
+      createIceCracks();
+      createSnowPatches();
+      createIceHoles();
+      createIceShines();
+      createDecoPrints();
+    }, 500);
+  });
+
+  // ============== 启动 ==============
+  function init() {
+    const b = getBounds();
+    state.x = rand(b.minX, b.maxX);
+    state.y = rand(b.minY, b.maxY);
+    updatePosition();
+
+    setMood('idle');
+    scheduleBlink();
+    startMoveLoop();
+
+    setTimeout(function() { showSpeech('🐧 你好！我是小企鹅~', 3000); }, 500);
+    setTimeout(pickNextAction, 2000);
+  }
+
+  init();
+  window.__penguin = {
+    container: container,
+    state: state,
+    doWalk: doWalk, doSlide: doSlide, doJump: doJump, doWave: doWave,
+    doScratch: doScratch, doSleep: doSleep, doFreeze: doFreeze,
+    showSpeech: showSpeech, nextAction: nextAction, randomTarget: randomTarget,
+    spawnHearts: spawnHearts,
+  };
+})();
+</script>
+<!-- ===== 侧边栏切换按钮 ===== -->
+<button id="sidebar-toggle" title="菜单">
+  📋
+  <span class="coin-badge" id="sidebarCoinBadge">0</span>
+</button>
+
+<!-- ===== 侧边栏 ===== -->
+<div id="sidebar">
+  <div id="sidebar-header">
+    <h2>🐧 企鹅助手</h2>
+    <span class="header-coins" id="headerCoins">🪙 0</span>
+    <button id="sidebar-close">✕</button>
+  </div>
+  <div id="sidebar-tabs">
+    <button class="sidebar-tab active" data-tab="tasks"><span class="tab-icon">📋</span>日程</button>
+    <button class="sidebar-tab" data-tab="shop"><span class="tab-icon">🏪</span>商店</button>
+    <button class="sidebar-tab" data-tab="inventory"><span class="tab-icon">📦</span>背包</button>
+    <button class="sidebar-tab" data-tab="stats"><span class="tab-icon">❤️</span>状态</button>
+  </div>
+  <div id="sidebar-content">
+    <!-- 日程面板 -->
+    <div class="tab-panel active" id="panel-tasks">
+      <div class="task-section-title">📅 今日任务</div>
+      <div id="dailyTasks"></div>
+      <div class="task-section-title">📌 自定义</div>
+      <div id="customTasks"></div>
+      <button class="add-task-btn" id="addTaskBtn">＋ 添加日程</button>
+    </div>
+    <!-- 商店面板 -->
+    <div class="tab-panel" id="panel-shop"></div>
+    <!-- 背包面板 -->
+    <div class="tab-panel" id="panel-inventory"></div>
+    <!-- 状态面板 -->
+    <div class="tab-panel" id="panel-stats"></div>
+  </div>
+</div>
+
+<!-- ===== 快速操作按钮 ===== -->
+<div class="quick-actions" id="quickActions">
+  <button type="button" class="quick-action-btn" id="quickFeed" onclick="window.openPickerFor('feed')">
+    <span class="qa-icon">🐟</span>
+    <span class="qa-label">喂食</span>
+  </button>
+  <button type="button" class="quick-action-btn" id="quickPlay" onclick="window.openPickerFor('play')">
+    <span class="qa-icon">🎾</span>
+    <span class="qa-label">游玩</span>
+  </button>
+  <button type="button" class="quick-action-btn" id="quickClean" onclick="window.openPickerFor('clean')">
+    <span class="qa-icon">🧼</span>
+    <span class="qa-label">清洁</span>
+  </button>
+  <button type="button" class="quick-action-btn" id="quickRest" onclick="window.openPickerFor('rest')">
+    <span class="qa-icon">⚡</span>
+    <span class="qa-label">充能</span>
+  </button>
+  <button type="button" class="quick-action-btn" id="quickLobby" onclick="(window.multi&&window.multi.showLobby()||null)" style="display:none;">
+    <span class="qa-icon">🌐</span>
+    <span class="qa-label">联机</span>
+  </button>
+</div>
+
+<!-- ===== 添加日程模态框 ===== -->
+<div class="modal-overlay" id="taskModal">
+  <div class="modal-box">
+    <h3 id="taskModalTitle">添加日程</h3>
+    <label>名称</label>
+    <input id="taskNameInput" placeholder="例如：每日运动" />
+    <label>时长（分钟）</label>
+    <input id="taskDurationInput" type="number" min="1" value="15" />
+    <label>分类</label>
+    <select id="taskTypeSelect">
+      <option value="sport">🏃 运动</option>
+      <option value="study">📚 学习</option>
+      <option value="creative">🎨 创意</option>
+      <option value="chore">🧹 家务</option>
+      <option value="work">💼 工作</option>
+      <option value="other">📌 其他</option>
+    </select>
+    <label>难度</label>
+    <select id="taskDifficultySelect">
+      <option value="easy">简单 🌱</option>
+      <option value="medium" selected>中等 🌟</option>
+      <option value="hard">困难 🔥</option>
+      <option value="expert">极限 💎</option>
+    </select>
+    <label>类型</label>
+    <div style="display:flex;gap:10px;margin-top:6px;">
+      <label style="flex:1;display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
+        <input type="radio" name="taskMode" value="recurring" checked /> 每日重复
+      </label>
+      <label style="flex:1;display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
+        <input type="radio" name="taskMode" value="once" /> 一次性
+      </label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" id="taskModalCancel">取消</button>
+      <button class="btn-confirm" id="taskModalConfirm">添加</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 使用道具模态框 ===== -->
+<dialog id="useItemModal" style="border:none;border-radius:20px;padding:0;background:transparent;max-width:400px;">
+  <div style="background:#fff;border-radius:20px;padding:24px;box-shadow:0 8px 40px rgba(0,0,0,0.15);">
+    <h3 id="useItemModalTitle" style="font-size:18px;margin-bottom:16px;color:#333;">选择道具</h3>
+    <div id="useItemList" style="min-height:80px;">
+      <div class="empty-state" id="useItemEmpty">暂无可用道具<br/>去商店购买吧！</div>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:20px;justify-content:flex-end;">
+      <button class="btn-cancel" id="useItemCancel" onclick="document.getElementById('useItemModal').close()">取消</button>
+      <button class="btn-confirm" id="useItemShopBtn" style="display:none;" onclick="window.closePickerAndOpenShop()">🏪 去商店</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- ===== Toast ===== -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ====================================================================
+// 🐧 企鹅生活模块 — 日程、商店、状态、数值系统
+(function() {
+  'use strict';
+
+  // ============== 道具定义 ==============
+  const SHOP_ITEMS = [
+    { id: 'fish',       name: '🐟 小鱼干',    desc: '饱食度 +20',     cost: 10,  effect: { hunger: 20 } },
+    { id: 'shrimp',     name: '🦐 鲜虾餐',    desc: '饱食度 +45',     cost: 30,  effect: { hunger: 45 } },
+    { id: 'ball',       name: '🎾 毛线球',    desc: '快乐度 +25',     cost: 15,  effect: { happiness: 25 } },
+    { id: 'musicbox',   name: '🎵 音乐盒',    desc: '快乐度 +40',     cost: 40,  effect: { happiness: 40 } },
+    { id: 'bath',       name: '🧼 泡泡浴',    desc: '清洁度 +30',     cost: 20,  effect: { cleanliness: 30 } },
+    { id: 'energyjuice',name: '⚡ 活力果汁',  desc: '活力值 +35',     cost: 25,  effect: { energy: 35 } },
+    { id: 'cake',       name: '🍰 生日蛋糕',  desc: '全部属性 +20',   cost: 80,  effect: { hunger:20, happiness:20, cleanliness:20, energy:20 } },
+    { id: 'plushie',    name: '🧸 大抱枕',    desc: '快乐度 +50',     cost: 50,  effect: { happiness: 50 } },
+  ];
+
+  // ============== 默认固定日程 ==============
+  const DEFAULT_SCHEDULES = [
+    { id: 'sched_1', name: '🏃 每日运动',  duration: 15, type: 'sport',     difficulty: 'medium' },
+    { id: 'sched_2', name: '📚 每日阅读',  duration: 20, type: 'study',     difficulty: 'easy' },
+    { id: 'sched_3', name: '🧘 冥想放松',  duration: 10, type: 'other',     difficulty: 'easy' },
+    { id: 'sched_4', name: '💧 喝水提醒',  duration: 1,  type: 'other',     difficulty: 'easy' },
+    { id: 'sched_5', name: '🗑️ 整理房间',  duration: 15, type: 'chore',     difficulty: 'medium' },
+  ];
+
+  // ============== 难度配置 ==============
+  const DIFFICULTY = { easy: 1, medium: 2, hard: 3, expert: 5 };
+  const TYPE_BONUS = { sport: 1.2, study: 1.0, creative: 1.3, chore: 0.8, work: 1.1, other: 1.0 };
+
+  // ============== 收益计算 ==============
+  function calcReward(duration, type, difficulty) {
+    const base = duration * 0.5;
+    const diffMul = DIFFICULTY[difficulty] || 1;
+    const typeMul = TYPE_BONUS[type] || 1;
+    const bonus = Math.random() < 0.2 ? 1.15 : 1.0;
+    return Math.max(1, Math.round(base * diffMul * typeMul * bonus));
+  }
+
+  // ============== 数据 ==============
+  const data = {
+    coins: 0,
+    stats: { hunger: 80, happiness: 80, energy: 80, cleanliness: 80 },
+    inventory: [],
+    schedules: [],
+    customTasks: [],
+    completedToday: [],
+    lastFreeInteraction: {},  // { feed: timestamp, play: timestamp, clean: timestamp }
+    lastUpdate: Date.now(),
+    lastDailyReset: '',
+  };
+
+  // ============== 计时器状态 ==============
+  let activeTimer = null;   // { taskId, name, duration, startTime, completed }
+  let timerInterval = null;
+  let claimCallback = null; // 计时完成后调用的函数（发金币）
+
+  let petApi = null;
+  let currentTab = 'tasks';
+
+  // ============== DOM 引用 ==============
+  const $ = id => document.getElementById(id);
+  const sidebar = $('sidebar');
+  const toggleBtn = $('sidebar-toggle');
+  const closeBtn = $('sidebar-close');
+  const content = $('sidebar-content');
+  const coinBadge = $('sidebarCoinBadge');
+  const headerCoins = $('headerCoins');
+  const toastEl = $('toast');
+  const taskModal = $('taskModal');
+
+  // 计时器 DOM
+  const timerEl = $('task-timer');
+  const timerName = $('timer-task-name');
+  const timerRemaining = $('timer-remaining');
+  const timerBar = $('timer-bar-fill');
+  const timerReward = $('timer-reward');
+  const timerClaimBtn = $('timer-claim-btn');
+
+  // ============== 保存 & 加载 ==============
+  function save() {
+    try { localStorage.setItem('penguin_life', JSON.stringify(data)); }
+    catch(e) { /* ignore */ }
+  }
+
+  function load() {
+    try {
+      const raw = localStorage.getItem('penguin_life');
+      if (raw) {
+        const saved = JSON.parse(raw);
+        Object.assign(data, saved);
+      }
+    } catch(e) { /* ignore */ }
+    if (!data.schedules || data.schedules.length === 0)
+      data.schedules = JSON.parse(JSON.stringify(DEFAULT_SCHEDULES));
+    if (!data.customTasks) data.customTasks = [];
+    if (!data.completedToday) data.completedToday = [];
+    if (!data.inventory) data.inventory = [];
+    if (!data.lastFreeInteraction) data.lastFreeInteraction = {};
+    window._lastFreeInteraction = data.lastFreeInteraction;
+    if (!data.petName) data.petName = '';
+    if (!data.bgColor) data.bgColor = '#c8dce6';
+    checkDailyReset();
+    save();
+  }
+
+  function getTodayStr() { return new Date().toISOString().slice(0, 10); }
+
+  function checkDailyReset() {
+    const today = getTodayStr();
+    if (data.lastDailyReset !== today) {
+      data.completedToday = [];
+      data.customTasks = [];
+      data.lastDailyReset = today;
+    }
+  }
+
+  // ============== 数值衰减 ==============
+  function applyDecay() {
+    const now = Date.now();
+    const elapsed = (now - data.lastUpdate) / 1000 / 60 / 60;
+    if (elapsed < 0.01) return;
+    const rates = { hunger: -5, happiness: -6, energy: -4, cleanliness: -3 };
+    for (const [key, rate] of Object.entries(rates))
+      data.stats[key] = Math.max(0, Math.min(100, data.stats[key] + rate * elapsed));
+    data.lastUpdate = now;
+    save();
+  }
+
+  // ============== 企鹅心情联动 ==============
+  function updatePenguinMood() {
+    applyDecay();
+    if (!petApi) return;
+    const s = data.stats;
+    const lowest = Math.min(s.hunger, s.happiness, s.energy, s.cleanliness);
+    if (lowest < 20 && Math.random() < 0.1) {
+      let msg = '🥺 好难过…';
+      if (s.hunger < 20) msg = '🍽️ 好饿…想吃东西…';
+      else if (s.happiness < 20) msg = '😢 好无聊…陪我玩…';
+      else if (s.cleanliness < 20) msg = '🧼 好脏…想洗澡…';
+      else if (s.energy < 20) msg = '😴 好累…想休息…';
+      petApi.showSpeech(msg, 3500);
+    }
+  }
+
+  // ============== 计时器系统 ==============
+  function startTaskTimer(taskId) {
+    if (activeTimer) {
+      showToast('⏳ 请先完成当前任务！');
+      return;
+    }
+
+    let task = data.schedules.find(s => s.id === taskId) || data.customTasks.find(t => t.id === taskId);
+    if (!task || data.completedToday.includes(taskId)) return;
+
+    const durationSec = task.duration * 60;
+    const reward = calcReward(task.duration, task.type, task.difficulty);
+
+    activeTimer = {
+      taskId: task.id,
+      name: task.name,
+      duration: durationSec,
+      startTime: Date.now(),
+      completed: false,
+    };
+    claimCallback = () => {
+      if (activeTimer && activeTimer.completed) {
+        // 发金币并标记完成
+        data.coins += reward;
+        data.completedToday.push(task.id);
+        save();
+        renderAll();
+        showCoinFly(reward);
+        // 广播联机通知
+        try {
+          document.dispatchEvent(new CustomEvent('taskCompleted', { detail: { name: task.name } }));
+        } catch(e) { /* ignore */ }
+        if (petApi) {
+          petApi.showSpeech('🎉 完成任务！+' + reward + '🪙', 2500);
+          if (petApi.spawnHearts) petApi.spawnHearts(3);
+        }
+        showToast('✅ ' + task.name + ' 完成！获得 ' + reward + ' 🪙');
+        clearTimerUI();
+      }
+    };
+
+    // 显示计时器
+    timerName.textContent = '⏱️ ' + task.name;
+    timerReward.textContent = '🪙 ' + reward;
+    timerClaimBtn.style.display = 'none';
+    timerBar.style.width = '100%';
+    timerEl.classList.add('active');
+    timerEl.classList.remove('completed');
+
+    updateTimerDisplay();
+
+    if (timerInterval) clearInterval(timerInterval);
+    timerInterval = setInterval(updateTimerDisplay, 1000);
+  }
+
+  function updateTimerDisplay() {
+    if (!activeTimer) return;
+    const elapsed = (Date.now() - activeTimer.startTime) / 1000;
+    const remaining = Math.max(0, activeTimer.duration - elapsed);
+    const pct = Math.max(0, (remaining / activeTimer.duration) * 100);
+
+    timerBar.style.width = pct + '%';
+
+    // 显示剩余时间
+    if (remaining > 60) {
+      const min = Math.ceil(remaining / 60);
+      timerRemaining.textContent = min + ' 分钟';
+    } else {
+      timerRemaining.textContent = Math.ceil(remaining) + ' 秒';
+    }
+
+    // 进度条颜色变化
+    const bar = timerBar;
+    if (pct > 60) bar.style.background = 'linear-gradient(90deg, #4facfe, #00f2fe)';
+    else if (pct > 30) bar.style.background = 'linear-gradient(90deg, #ff9800, #ffc107)';
+    else bar.style.background = 'linear-gradient(90deg, #e74c3c, #ff5722)';
+
+    if (remaining <= 0) {
+      completeTimer();
+    }
+  }
+
+  function completeTimer() {
+    if (timerInterval) clearInterval(timerInterval);
+    timerInterval = null;
+    if (!activeTimer) return;
+
+    activeTimer.completed = true;
+    timerEl.classList.add('completed');
+    timerRemaining.textContent = '✅ 完成！';
+    timerBar.style.width = '0%';
+    timerClaimBtn.style.display = 'inline-block';
+  }
+
+  function clearTimerUI() {
+    if (timerInterval) clearInterval(timerInterval);
+    timerInterval = null;
+    activeTimer = null;
+    claimCallback = null;
+    timerEl.classList.remove('active', 'completed');
+    timerClaimBtn.style.display = 'none';
+  }
+
+  // ============== 完成任务 ==============
+  function completeTask(taskId) {
+    if (data.completedToday.includes(taskId)) return;
+    let task = data.schedules.find(s => s.id === taskId) || data.customTasks.find(t => t.id === taskId);
+    if (!task) return;
+
+    // 启动计时器替代直接完成
+    startTaskTimer(taskId);
+  }
+
+  // ============== 添加 / 删除日程 ==============
+  function addSchedule(name, duration, type, difficulty, recurring) {
+    if (!name.trim()) return;
+    const id = 'task_' + Date.now() + '_' + Math.random().toString(36).slice(2,6);
+    const task = { id, name: name.trim(), duration: parseInt(duration) || 15, type, difficulty };
+    if (recurring) {
+      data.schedules.push(task);
+      showToast('✅ 已添加固定日程：' + task.name);
+    } else {
+      data.customTasks.push(task);
+      showToast('✅ 已添加一次性任务：' + task.name);
+    }
+    save();
+    renderAll();
+  }
+
+  function deleteTask(taskId, isSchedule) {
+    if (isSchedule) data.schedules = data.schedules.filter(s => s.id !== taskId);
+    else data.customTasks = data.customTasks.filter(t => t.id !== taskId);
+    data.completedToday = data.completedToday.filter(id => id !== taskId);
+    save();
+    renderAll();
+  }
+
+  // ============== 商店 ==============
+  function buyItem(itemId) {
+    applyDecay();
+    const shopItem = SHOP_ITEMS.find(i => i.id === itemId);
+    if (!shopItem) return;
+    if (data.coins < shopItem.cost) {
+      showToast('❌ 金币不够！还需要 ' + (shopItem.cost - data.coins) + ' 🪙');
+      return;
+    }
+    data.coins -= shopItem.cost;
+    const existing = data.inventory.find(inv => inv.itemId === itemId);
+    if (existing) existing.count++;
+    else data.inventory.push({ id: 'inv_' + Date.now(), itemId, count: 1 });
+    save();
+    renderAll();
+    showToast('🛒 购买成功：' + shopItem.name);
+    if (petApi) petApi.showSpeech('🛒 谢谢惠顾~', 2000);
+  }
+
+  // ============== 使用道具 ==============
+  function useItem(invId) {
+    applyDecay();
+    const inv = data.inventory.find(i => i.id === invId);
+    if (!inv || inv.count < 1) return;
+    const shopItem = SHOP_ITEMS.find(s => s.id === inv.itemId);
+    if (!shopItem) return;
+    for (const [key, val] of Object.entries(shopItem.effect))
+      data.stats[key] = Math.min(100, data.stats[key] + val);
+    inv.count--;
+    if (inv.count <= 0) data.inventory = data.inventory.filter(i => i.id !== invId);
+    save();
+    renderAll();
+    if (petApi) {
+      let msg = '😊 好开心！';
+      if (shopItem.effect.hunger) msg = '😋 好吃！';
+      else if (shopItem.effect.happiness && shopItem.effect.happiness > 30) msg = '🎉 太棒了！';
+      else if (shopItem.effect.cleanliness) msg = '🧼 好干净~';
+      else if (shopItem.effect.energy) msg = '⚡ 充满电了！';
+      petApi.showSpeech(msg, 2000);
+      if (shopItem.effect.happiness > 30 && petApi.spawnHearts) petApi.spawnHearts(4);
+    }
+    showToast('🎀 使用了 ' + shopItem.name);
+  }
+
+  // ============== 道具选择器 ==============
+  // 所有弹窗相关交互用 HTML onclick + dialog API
+  // 使用道具弹窗列表点击（用最简单的 onclick 委托）
+document.getElementById('useItemList').addEventListener('click', function(e) {
+  var item = e.target.closest('.shop-item');
+  if (!item) return;
+  var action = item.getAttribute('data-action');
+  var cat = item.getAttribute('data-cat') || window._pickerCategory;
+  var modal = document.getElementById('useItemModal');
+  if (modal) modal.close();
+
+  if (action === 'free') {
+    // 记录今日免费互动
+    var todayKey = new Date().toISOString().slice(0, 10);
+    if (!window._lastFreeInteraction) window._lastFreeInteraction = {};
+    window._lastFreeInteraction[cat] = todayKey;
+    data.lastFreeInteraction[cat] = todayKey;
+    save();
+    applyDecay();
+    if (cat === 'feed') data.stats.hunger = Math.min(100, data.stats.hunger + 5);
+    else if (cat === 'play') { data.stats.happiness = Math.min(100, data.stats.happiness + 8); data.stats.energy = Math.max(0, data.stats.energy - 3); }
+    else if (cat === 'clean') data.stats.cleanliness = Math.min(100, data.stats.cleanliness + 8);
+    else if (cat === 'rest') data.stats.energy = Math.min(100, data.stats.energy + 8);
+    save(); renderAll();
+    var msgMap = { feed: '😋 摸摸头~', play: '🎾 好开心！', clean: '🧼 洗干净啦~', rest: '⚡ 充满电了！' };
+    if (petApi) { petApi.showSpeech(msgMap[cat] || '✨', 2000); if (petApi.spawnHearts) petApi.spawnHearts(2); }
+    showToast('✨ 进行了免费互动');
+    return;
+  }
+  if (action === 'item') {
+    useItem(item.getAttribute('data-invid'));
+  }
+});
+
+// 全局暴露供 HTML onclick 调用
+window.openPickerFor = function(category) {
+  if (!category) return;
+  try {
+    var statKeys = { feed: ['hunger'], play: ['happiness'], clean: ['cleanliness'] }[category] || [];
+    var titleEl = document.getElementById('useItemModalTitle');
+    var list = document.getElementById('useItemList');
+    var shopBtn = document.getElementById('useItemShopBtn');
+    if (!titleEl || !list) return;
+
+    titleEl.textContent = { feed: '🍽️ 选择喂食道具', play: '🎾 选择游玩道具', clean: '🧼 选择清洁道具' }[category] || '选择道具';
+
+    var relevant = [];
+    for (var i = 0; i < data.inventory.length; i++) {
+      var inv = data.inventory[i];
+      var si = SHOP_ITEMS.find(function(s) { return s.id === inv.itemId; });
+      if (si && statKeys.some(function(k) { return (si.effect[k] || 0) > 0; })) relevant.push(inv);
+    }
+
+    var html = '';
+    var todayKey = new Date().toISOString().slice(0, 10);
+    var lastFree = window._lastFreeInteraction || {};
+    var usedToday = lastFree[category] === todayKey;
+
+    if (!usedToday) {
+      html += '<div class="shop-item" data-action="free" data-cat="' + category + '">' +
+        '<div class="shop-icon">✨</div>' +
+        '<div class="shop-info"><div class="shop-name">免费互动</div><div class="shop-desc">' + (category === 'feed' ? '饱食度 +5' : category === 'play' ? '快乐度 +8' : category === 'clean' ? '清洁度 +8' : '活力值 +8') + '</div></div>' +
+        '<button class="shop-buy" style="background:#4caf50;">使用</button></div>';
+    } else {
+      html += '<div class="shop-item" style="opacity:0.5;">' +
+        '<div class="shop-icon">✅</div>' +
+        '<div class="shop-info"><div class="shop-name">免费互动</div><div class="shop-desc" style="color:#999;">今日已使用</div></div></div>';
+    }
+
+    if (relevant.length === 0) {
+      html += '<div class="empty-state" style="padding:16px 0;">📦 背包里没有这类道具</div>';
+      if (shopBtn) shopBtn.style.display = 'block';
+    } else {
+      if (shopBtn) shopBtn.style.display = 'none';
+      for (var j = 0; j < relevant.length; j++) {
+        var inv2 = relevant[j];
+        var si2 = SHOP_ITEMS.find(function(s) { return s.id === inv2.itemId; });
+        if (!si2) continue;
+        var effects = [];
+        for (var k in si2.effect) {
+          if (statKeys.indexOf(k) >= 0) {
+            effects.push((k === 'hunger' ? '🍽️' : k === 'happiness' ? '😊' : k === 'cleanliness' ? '🧼' : '⚡') + '+' + si2.effect[k]);
+          }
+        }
+        html += '<div class="shop-item" data-action="item" data-invid="' + inv2.id + '">' +
+          '<div class="shop-icon">' + si2.name.slice(0,2) + '</div>' +
+          '<div class="shop-info"><div class="shop-name">' + si2.name + ' <span style="font-size:11px;color:#999;">×' + inv2.count + '</span></div>' +
+          '<div class="shop-desc">' + effects.join(' ') + '</div></div>' +
+          '<button class="shop-buy">使用</button></div>';
+      }
+    }
+
+    list.innerHTML = html;
+    var empty = document.getElementById('useItemEmpty');
+    if (empty) empty.style.display = 'none';
+    window._pickerCategory = category;
+    var modal = document.getElementById('useItemModal');
+    if (modal && modal.showModal) modal.showModal();
+  } catch(e) { console.error('picker error:', e); }
+};
+
+window.closePickerAndOpenShop = function() {
+  var modal = document.getElementById('useItemModal');
+  if (modal) modal.close();
+  document.getElementById('sidebar').classList.add('open');
+  switchTab('shop');
+};
+
+function switchTab(tabName) {
+  document.querySelectorAll('.sidebar-tab').forEach(function(t) { t.classList.remove('active'); });
+  document.querySelectorAll('.tab-panel').forEach(function(p) { p.classList.remove('active'); });
+  var tab = document.querySelector('.sidebar-tab[data-tab="' + tabName + '"]');
+  if (tab) tab.classList.add('active');
+  var panel = document.getElementById('panel-' + tabName);
+  if (panel) panel.classList.add('active');
+  currentTab = tabName;
+  setTimeout(renderAll, 50);
+}  // ============== UI 渲染 ==============
+  function updateMainStats() {
+    applyDecay();
+    const s = data.stats;
+    const colors = { hunger:'#4caf50', happiness:'#2196f3', energy:'#9c27b0', cleanliness:'#00bcd4' };
+    ['hunger','happiness','energy','cleanliness'].forEach(key => {
+      const val = Math.round(s[key]);
+      const bar = $('ms-' + key);
+      const valEl = $('ms-' + key + '-val');
+      if (bar) {
+        bar.style.width = val + '%';
+        bar.style.background = val > 60 ? colors[key] : val > 30 ? '#ff9800' : '#e74c3c';
+        const item = bar.closest('.ms-item');
+        if (item) item.classList.toggle('ms-bar-crit', val < 20);
+      }
+      if (valEl) valEl.textContent = val;
+    });
+  }
+
+  function renderAll() {
+    renderCoins();
+    updateMainStats();
+    renderTasks();
+    renderShop();
+    renderInventory();
+    renderStats();
+  }
+
+  function renderCoins() {
+    const c = data.coins;
+    coinBadge.textContent = c;
+    headerCoins.textContent = '🪙 ' + c;
+  }
+
+  function getTypeLabel(type) {
+    const map = { sport:'🏃 运动', study:'📚 学习', creative:'🎨 创意', chore:'🧹 家务', work:'💼 工作', other:'📌 其他' };
+    return map[type] || '📌 其他';
+  }
+
+  function getDifficultyLabel(d) {
+    const map = { easy:'🌱简单', medium:'🌟中等', hard:'🔥困难', expert:'💎极限' };
+    return map[d] || '🌟中等';
+  }
+
+  function renderTasks() {
+    const dailyDiv = $('dailyTasks');
+    const customDiv = $('customTasks');
+    checkDailyReset();
+
+    dailyDiv.innerHTML = data.schedules.length === 0
+      ? '<div class="empty-state">暂无固定日程</div>'
+      : data.schedules.map(s => renderTaskItem(s.id, s.name, s.duration, s.type, s.difficulty, calcReward(s.duration, s.type, s.difficulty), data.completedToday.includes(s.id), true)).join('');
+
+    customDiv.innerHTML = data.customTasks.length === 0
+      ? '<div class="empty-state">暂无自定义任务</div>'
+      : data.customTasks.map(t => renderTaskItem(t.id, t.name, t.duration, t.type, t.difficulty, calcReward(t.duration, t.type, t.difficulty), data.completedToday.includes(t.id), false)).join('');
+
+    const total = data.schedules.length + data.customTasks.length;
+    const done = data.completedToday.filter(id =>
+      data.schedules.some(s => s.id === id) || data.customTasks.some(t => t.id === id)
+    ).length;
+    if (total > 0) {
+      const pct = Math.round(done / total * 100);
+      const progressTitle = document.querySelector('.task-section-title:first-child');
+      if (progressTitle)
+        progressTitle.innerHTML = `📅 今日任务 <span style="font-size:12px;color:#999;font-weight:normal;">${done}/${total} · ${pct}%</span>`;
+    }
+  }
+
+  function renderTaskItem(id, name, duration, type, difficulty, reward, done, isSchedule) {
+    return `<div class="task-item ${done ? 'completed' : ''}" data-id="${id}">
+      <div class="task-check" data-id="${id}">${done ? '✓' : ''}</div>
+      <div class="task-info">
+        <div class="task-name">${name}</div>
+        <div class="task-meta">${duration}分钟 · ${getTypeLabel(type)} · ${getDifficultyLabel(difficulty)}</div>
+      </div>
+      <div class="task-reward">🪙${reward}</div>
+      <div class="task-delete" data-id="${id}" data-schedule="${isSchedule}">✕</div>
+    </div>`;
+  }
+
+  // ============== 兑换码系统（展示用） ==============
+  const REDEEM_CODES = {
+    'SHOW2026': 200,
+    'HAPPYPENGUIN': 100,
+    'ICEFISH': 50,
+    'COOLPENGUIN': 80,
+  };
+  let redeemedCodes = new Set();
+
+  window.redeemCode = function() {
+    var input = document.getElementById('redeemInput');
+    if (!input) return;
+    var code = input.value.trim().toUpperCase();
+    if (!code) { showToast('⚠️ 请输入兑换码'); return; }
+    if (redeemedCodes.has(code)) { showToast('❌ 此兑换码已使用过'); input.value = ''; return; }
+    if (REDEEM_CODES[code]) {
+      data.coins += REDEEM_CODES[code];
+      redeemedCodes.add(code);
+      save();
+      renderAll();
+      showCoinFly(REDEEM_CODES[code]);
+      showToast('🎉 兑换成功！获得 ' + REDEEM_CODES[code] + ' 🪙');
+      input.value = '';
+      if (petApi) { petApi.showSpeech('🪙 金币到账！', 2000); }
+    } else {
+      showToast('❌ 无效的兑换码');
+    }
+  };
+
+  function renderShop() {
+    const panel = $('panel-shop');
+    applyDecay();
+    panel.innerHTML = '<div class="redeem-section">' +
+      '<div class="redeem-title">🎫 兑换码</div>' +
+      '<div class="redeem-row">' +
+      '<input id="redeemInput" placeholder="输入兑换码" maxlength="20" />' +
+      '<button onclick="window.redeemCode()">兑换</button></div>' +
+      '<div style="font-size:11px;color:#aaa;margin-top:6px;">展示用：SHOW2026 / HAPPYPENGUIN / ICEFISH</div></div>' +
+      SHOP_ITEMS.map(item => {
+        const canBuy = data.coins >= item.cost;
+      return `<div class="shop-item">
+        <div class="shop-icon">${item.name.slice(0,2)}</div>
+        <div class="shop-info">
+          <div class="shop-name">${item.name}</div>
+          <div class="shop-desc">${item.desc}</div>
+        </div>
+        <button class="shop-buy" data-id="${item.id}" ${canBuy ? '' : 'disabled'}>🪙${item.cost}</button>
+      </div>`;
+    }).join('');
+    panel.querySelectorAll('.shop-buy').forEach(btn => {
+      btn.addEventListener('click', () => buyItem(btn.dataset.id));
+    });
+  }
+
+  function renderInventory() {
+    const panel = $('panel-inventory');
+    if (data.inventory.length === 0) {
+      panel.innerHTML = '<div class="empty-state">🛒 背包空空如也<br/>去商店买点东西吧！</div>';
+      return;
+    }
+    panel.innerHTML = data.inventory.map(inv => {
+      const shopItem = SHOP_ITEMS.find(s => s.id === inv.itemId);
+      if (!shopItem) return '';
+      return `<div class="inv-item">
+        <div class="inv-icon">${shopItem.name.slice(0,2)}</div>
+        <div class="inv-info">
+          <div class="inv-name">${shopItem.name}</div>
+          <div class="inv-count">×${inv.count}</div>
+        </div>
+        <button class="inv-use" data-id="${inv.id}">使用</button>
+      </div>`;
+    }).join('');
+    panel.querySelectorAll('.inv-use').forEach(btn => {
+      btn.addEventListener('click', () => useItem(btn.dataset.id));
+    });
+  }
+
+  function renderStats() {
+    const panel = $('panel-stats');
+    applyDecay();
+    const s = data.stats;
+    function bar(value, color) {
+      const c = value > 60 ? color : value > 30 ? '#ff9800' : '#e74c3c';
+      return `<div class="stat-bar"><div class="stat-bar-fill" style="width:${value}%;background:${c}"></div></div>`;
+    }
+    panel.innerHTML = `
+      <div class="stat-bar-group"><div class="stat-bar-label"><span>🍽️ 饱食度</span><span>${Math.round(s.hunger)}</span></div>${bar(s.hunger, '#4caf50')}</div>
+      <div class="stat-bar-group"><div class="stat-bar-label"><span>😊 快乐度</span><span>${Math.round(s.happiness)}</span></div>${bar(s.happiness, '#2196f3')}</div>
+      <div class="stat-bar-group"><div class="stat-bar-label"><span>⚡ 活力值</span><span>${Math.round(s.energy)}</span></div>${bar(s.energy, '#9c27b0')}</div>
+      <div class="stat-bar-group"><div class="stat-bar-label"><span>🧼 清洁度</span><span>${Math.round(s.cleanliness)}</span></div>${bar(s.cleanliness, '#00bcd4')}</div>
+      <div class="stat-bar-group"><div class="stat-bar-label"><span>🪙 金币</span><span>${data.coins}</span></div></div>
+      <div class="stat-row">
+        <button class="btn-feed" id="statFeed">🍽️ 喂食</button>
+        <button class="btn-play" id="statPlay">🎾 游玩</button>
+        <button class="btn-clean" id="statClean">🧼 清洁</button>
+        <button class="btn-rest" id="statRest">⚡ 充能</button>
+      </div>
+      <div style="margin-top:16px;font-size:12px;color:#bbb;text-align:center;">注意：不照顾企鹅，数值会随时间下降哦</div>`;
+  }
+
+  // ============== 通知 ==============
+  let toastTimer = null;
+  function showToast(text, duration) {
+    toastEl.textContent = text;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), duration || 2500);
+  }
+
+  function showCoinFly(amount) {
+    const el = document.createElement('div');
+    el.className = 'coin-fly';
+    el.textContent = '+🪙' + amount;
+    el.style.left = Math.random() * 60 + 20 + '%';
+    el.style.top = '50%';
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1000);
+  }
+
+  // ============== 事件绑定 ==============
+  function bindEvents() {
+    // 侧边栏
+    toggleBtn.addEventListener('click', () => { sidebar.classList.toggle('open'); if (sidebar.classList.contains('open')) renderAll(); });
+    closeBtn.addEventListener('click', () => sidebar.classList.remove('open'));
+
+    // 标签页
+    document.querySelectorAll('.sidebar-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.sidebar-tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+        tab.classList.add('active');
+        const panel = $('panel-' + tab.dataset.tab);
+        if (panel) panel.classList.add('active');
+        currentTab = tab.dataset.tab;
+        setTimeout(renderAll, 50);
+      });
+    });
+
+    // 添加任务
+    $('addTaskBtn').addEventListener('click', () => { $('taskNameInput').value = ''; $('taskDurationInput').value = '15'; taskModal.classList.add('show'); });
+    $('taskModalCancel').addEventListener('click', () => taskModal.classList.remove('show'));
+    taskModal.addEventListener('click', (e) => { if (e.target === taskModal) taskModal.classList.remove('show'); });
+    $('taskModalConfirm').addEventListener('click', () => {
+      const name = $('taskNameInput').value.trim();
+      if (!name) { showToast('⚠️ 请输入任务名称'); return; }
+      addSchedule(name, $('taskDurationInput').value, $('taskTypeSelect').value, $('taskDifficultySelect').value,
+        document.querySelector('input[name="taskMode"]:checked')?.value === 'recurring');
+      taskModal.classList.remove('show');
+    });
+
+    // 任务勾选 → 启动计时器
+    content.addEventListener('click', (e) => {
+      const check = e.target.closest('.task-check');
+      if (check) {
+        const id = check.dataset.id;
+        if (!data.completedToday.includes(id)) completeTask(id);
+      }
+    });
+
+    // 删除任务
+    content.addEventListener('click', (e) => {
+      const del = e.target.closest('.task-delete');
+      if (del) deleteTask(del.dataset.id, del.dataset.schedule === 'true');
+    });
+
+
+    // 主界面状态条 → 详细状态
+    $('main-stats').addEventListener('click', () => { sidebar.classList.add('open'); switchTab('stats'); });
+    // 提醒按钮
+    var remindBtn = document.getElementById('remind-btn');
+    if (remindBtn) remindBtn.addEventListener('click', window.remindTasks);
+
+
+    // 计时器领取金币
+    timerClaimBtn.addEventListener('click', () => {
+      if (claimCallback) claimCallback();
+    });
+  }
+
+  // ============== 定时器 ==============
+  function startDecayLoop() {
+    setInterval(() => {
+      applyDecay();
+      updatePenguinMood();
+      updateMainStats();
+      if (sidebar.classList.contains('open')) { renderCoins(); if (currentTab === 'stats') renderStats(); }
+    }, 10000);
+  }
+
+  function startAutoSave() { setInterval(save, 60000); }
+
+  // ============== 开始菜单 & 设置 ==============
+  const THEME_PALETTES = {
+    '#c8dce6': { hole: 'radial-gradient(circle at 40% 35%, rgba(80,160,210,0.4), rgba(40,100,160,0.5))', crack: 'rgba(140,170,195,0.5)', print: '#8aa8c0', opacity: '0.08', snow: 'radial-gradient(ellipse at 50% 50%, rgba(255,255,255,0.2), transparent 70%)' },
+    '#1a1a2e': { hole: 'radial-gradient(circle at 40% 35%, rgba(20,20,60,0.6), rgba(5,5,25,0.8))', crack: 'rgba(180,180,220,0.2)', print: '#3a3a5e', snow: 'radial-gradient(ellipse at 50% 50%, rgba(100,100,180,0.2), transparent 70%)' },
+    '#2d5a27': { hole: 'radial-gradient(circle at 40% 35%, rgba(20,60,20,0.5), rgba(10,30,10,0.6))', crack: 'rgba(100,150,100,0.3)', print: '#4a7a44', snow: 'radial-gradient(ellipse at 50% 50%, rgba(180,220,180,0.2), transparent 70%)' },
+    '#ffe0b2': { hole: 'radial-gradient(circle at 40% 35%, rgba(200,140,80,0.4), rgba(160,100,50,0.5))', crack: 'rgba(200,160,120,0.4)', print: '#c0a080', opacity: '0.08', snow: 'radial-gradient(ellipse at 50% 50%, rgba(255,220,180,0.25), transparent 70%)' },
+    '#e8d5b7': { hole: 'radial-gradient(circle at 40% 35%, rgba(180,140,100,0.4), rgba(140,100,70,0.5))', crack: 'rgba(180,160,140,0.4)', print: '#b8a080', opacity: '0.08', snow: 'radial-gradient(ellipse at 50% 50%, rgba(240,230,210,0.25), transparent 70%)' },
+    '#f3e5f5': { hole: 'radial-gradient(circle at 40% 35%, rgba(180,120,200,0.3), rgba(140,80,160,0.4))', crack: 'rgba(180,150,200,0.35)', print: '#b090c0', opacity: '0.08', snow: 'radial-gradient(ellipse at 50% 50%, rgba(240,220,255,0.25), transparent 70%)' },
+  };
+
+  function applyBgColor(color) {
+    var c = color || data.bgColor || '#c8dce6';
+    document.documentElement.style.setProperty('--bg-theme', c);
+    var p = THEME_PALETTES[c] || THEME_PALETTES['#c8dce6'];
+    document.documentElement.style.setProperty('--hole-bg', p.hole);
+    document.documentElement.style.setProperty('--crack-color', p.crack);
+    document.documentElement.style.setProperty('--print-color', p.print);
+    document.documentElement.style.setProperty('--print-opacity', p.opacity || '0.08');
+    // Also update snow patches background
+    document.querySelectorAll('.snow-patch').forEach(function(el) {
+      el.style.background = p.snow;
+    });
+  }
+
+  window.startGame = function() {
+    var nameInput = document.getElementById('petNameInput');
+    var name = nameInput ? nameInput.value.trim() : '';
+    if (!name) { showToast('⚠️ 请输入企鹅名字！'); nameInput?.focus(); return; }
+    data.petName = name;
+
+    var selectedColor = document.querySelector('#colorOptions .selected');
+    if (selectedColor) data.bgColor = selectedColor.getAttribute('data-bg') || '#c8dce6';
+
+
+
+    applyBgColor(data.bgColor);
+    var menu = document.getElementById('start-menu');
+    if (menu) menu.classList.add('hidden');
+    setTimeout(function() { if (menu) menu.style.display = 'none'; }, 600);
+
+    // Update info panel with name
+    var infoPanel = document.querySelector('.info-panel span:first-child');
+    if (infoPanel) infoPanel.textContent = '🐧 ' + data.petName;
+
+    save();
+    renderAll();
+    if (petApi) petApi.showSpeech('你好！我是' + data.petName + '! 🐧', 3500);
+  };
+
+  // 颜色选择器
+  document.addEventListener('click', function(e) {
+    var opt = e.target.closest('#colorOptions .color-opt');
+    if (opt) {
+      document.querySelectorAll('#colorOptions .color-opt').forEach(function(o) { o.classList.remove('selected'); });
+      opt.classList.add('selected');
+    }
+  });
+
+  window.remindTasks = function() {
+    try {
+      if (typeof activeTimer !== 'undefined' && activeTimer) { showToast('⏳ 当前有任务正在进行中…'); return; }
+      var total = data.schedules.length + data.customTasks.length;
+      if (total === 0) { showToast('📋 还没有任务，去添加吧！'); return; }
+      var done = data.completedToday.filter(function(id) {
+        return data.schedules.some(function(s) { return s.id === id; }) || data.customTasks.some(function(t) { return t.id === id; });
+      }).length;
+      if (done >= total) { showToast('🎉 今天所有任务都完成了！'); if (petApi) petApi.showSpeech('今天真棒！🎉', 3000); return; }
+      var remaining = total - done;
+      showToast('📋 你有 ' + remaining + ' 个任务未完成，快去看看吧！');
+      if (petApi) petApi.showSpeech('还有 ' + remaining + ' 个任务没做哦！', 3000);
+      // 打开侧边栏显示任务
+      document.getElementById('sidebar').classList.add('open');
+      switchTab('tasks');
+    } catch(e) { console.error('remindTasks error:', e); }
+  };
+
+  // 定时检查提醒
+  function startReminderLoop() {
+    setInterval(function() {
+      if (!data.petName) return;
+      var total = data.schedules.length + data.customTasks.length;
+      if (total === 0) return;
+      var done = data.completedToday.filter(function(id) {
+        return data.schedules.some(function(s) { return s.id === id; }) || data.customTasks.some(function(t) { return t.id === id; });
+      }).length;
+      var remaining = total - done;
+      // 如果任务多且空闲时间长，提醒一下
+      if (remaining > 0 && !activeTimer && Math.random() < 0.15 && petApi) {
+        var msgs = ['⏰ 做任务啦！', '📋 还有任务没完成~', '💪 加油！完成任务有金币哦！'];
+        petApi.showSpeech(msgs[Math.floor(Math.random() * msgs.length)], 3000);
+      }
+      // 更新提醒按钮
+      var btn = document.getElementById('remind-btn');
+      if (btn) btn.classList.toggle('has-tasks', remaining > 0);
+    }, 60000);
+  }
+
+  // ============== 初始化 ==============
+  function init() {
+    load();
+    load();
+    applyBgColor();
+    bindEvents();
+    renderAll();
+    startDecayLoop();
+    startAutoSave();
+    startReminderLoop();
+
+    // 显示开始菜单（如果没有名字）
+    if (!data.petName) {
+      var menu = document.getElementById('start-menu');
+      if (menu) {
+        menu.style.display = 'flex';
+        menu.classList.remove('hidden');
+      }
+      // 更新菜单文本
+      var subtitle = document.getElementById('menuSubtitle');
+      var nameLabel = document.getElementById('menuNameLabel');
+      var colorLabel = document.getElementById('menuColorLabel');
+    } else {
+      // 已经命名，直接更新面板
+      var infoPanel = document.querySelector('.info-panel span:first-child');
+      if (infoPanel) infoPanel.textContent = '🐧 ' + data.petName;
+    }
+
+    const waitForPet = setInterval(() => {
+      if (window.__penguin) {
+        petApi = window.__penguin;
+        clearInterval(waitForPet);
+        setTimeout(() => { if (petApi) petApi.showSpeech('📋 右侧有日程和商店哦！', 3500); }, 3000);
+      }
+    }, 200);
+
+    document.addEventListener('click', (e) => {
+      if (sidebar.classList.contains('open') && !sidebar.contains(e.target) && !toggleBtn.contains(e.target))
+        sidebar.classList.remove('open');
+    });
+  }
+
+  window.addEventListener('beforeunload', save);
+  init();
+})();
+
+</script>
+<!-- ==================================================================
+     🐧 联机大厅 UI
+     ================================================================== -->
+<div id="lobby-area">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+    <h2 style="margin:0;font-size:22px;color:#333;">🐧 企鹅联机大厅</h2>
+    <button id="lobbyCloseBtn" style="width:32px;height:32px;border:none;background:#f0f0f0;border-radius:50%;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;">✕</button>
+  </div>
+  <div class="lobby-sub">和朋友们一起溜企鹅吧！</div>
+
+  <div id="lobbyBeforeJoin">
+  <!-- 加入房间 -->
+  <input class="lobby-input" id="lobbyCodeInput" placeholder="输入房间码" maxlength="6" />
+  <button class="lobby-btn primary" id="lobbyJoinBtn">🔗 加入房间</button>
+
+  <div class="lobby-divider">或者</div>
+
+  <button class="lobby-btn secondary" id="lobbyCreateBtn">🏠 创建新房间</button>
+  </div>
+
+  <!-- 房间内状态（加入后显示） -->
+  <div id="lobbyInRoom" style="display:none;">
+    <div style="font-size:13px;color:#888;margin:10px 0 2px;">房间码</div>
+    <div class="lobby-room-code" id="lobbyRoomCodeDisplay">------</div>
+    <div style="font-size:13px;color:#888;margin:8px 0 4px;">在线成员</div>
+    <ul class="lobby-players" id="lobbyPlayerList"></ul>
+    <button class="lobby-btn danger" id="lobbyLeaveBtn">🚪 离开房间</button>
+  </div>
+</div>
+
+<!-- ===== 远端企鹅容器 ===== -->
+<div id="remote-penguins"></div>
+
+<!-- ===== 联机状态指示器 ===== -->
+<div id="lobby-status">
+  <span class="ls-dot"></span>
+  <span id="lobbyStatusText">已连接</span>
+  <span id="lobbyStatusRoom" style="color:#667eea;font-weight:600;"></span>
+</div>
+
+<!-- ===== 联机通知容器 ===== -->
+<div id="multi-notifications"></div>
+
+<script>
+// ====================================================================
+// 🐧 多人联机模块 — SSE + HTTP POST（无 WebSocket）
+// ====================================================================
+(function() {
+  'use strict';
+
+  // ── 配置 ──
+  const API_BASE = window.location.origin;
+  const STATE_BROADCAST_INTERVAL = 250; // ms
+  let serverAvailable = false;
+
+  // ── DOM ──
+  const lobbyArea = document.getElementById('lobby-area');
+  const lobbyCodeInput = document.getElementById('lobbyCodeInput');
+  const lobbyJoinBtn = document.getElementById('lobbyJoinBtn');
+  const lobbyCreateBtn = document.getElementById('lobbyCreateBtn');
+  const lobbyInRoom = document.getElementById('lobbyInRoom');
+  const lobbyRoomCodeDisplay = document.getElementById('lobbyRoomCodeDisplay');
+  const lobbyPlayerList = document.getElementById('lobbyPlayerList');
+  const lobbyLeaveBtn = document.getElementById('lobbyLeaveBtn');
+  const lobbyStatus = document.getElementById('lobby-status');
+  const lobbyStatusText = document.getElementById('lobbyStatusText');
+  const lobbyStatusRoom = document.getElementById('lobbyStatusRoom');
+  const remoteContainer = document.getElementById('remote-penguins');
+  const notifyContainer = document.getElementById('multi-notifications');
+
+  // ── 状态 ──
+  let connected = false;
+  let myPlayerId = null;
+  let myRoomCode = null;
+  let myName = '';
+  let myColor = '#c8dce6';
+  let remotePlayers = {};
+  let remoteElements = {};
+  let stateSendTimer = null;
+  let lastSentState = '';
+  let eventSource = null;
+
+  // ── API 辅助 ──
+  async function apiPost(path, data) {
+    try {
+      const resp = await fetch(API_BASE + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        console.error('[multi] POST', path, 'failed:', resp.status, err);
+        return null;
+      }
+      return await resp.json();
+    } catch (e) {
+      console.error('[multi] POST', path, 'error:', e);
+      return null;
+    }
+  }
+
+  // ── 远端企鹅 SVG ──
+  function createRemotePenguinSVG() {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 120 150');
+    svg.setAttribute('class', 'rp-svg');
+    svg.innerHTML = `
+      <defs>
+        <radialGradient id="rbg" cx="50%" cy="60%" r="50%">
+          <stop offset="0%" stop-color="#34495e"/>
+          <stop offset="100%" stop-color="#1a252f"/>
+        </radialGradient>
+        <radialGradient id="rhg" cx="50%" cy="55%" r="50%">
+          <stop offset="0%" stop-color="#3d566e"/>
+          <stop offset="100%" stop-color="#1a252f"/>
+        </radialGradient>
+      </defs>
+      <g class="rp-wing-l">
+        <path d="M22,75 Q6,84 8,106 Q10,113 16,110 Q24,102 24,88 Z" fill="#1a252f" stroke="#111" stroke-width="0.5"/>
+      </g>
+      <g class="rp-wing-r">
+        <path d="M98,75 Q114,84 112,106 Q110,113 104,110 Q96,102 96,88 Z" fill="#1a252f" stroke="#111" stroke-width="0.5"/>
+      </g>
+      <g class="rp-foot-l">
+        <ellipse cx="32" cy="138" rx="14" ry="8" fill="#e67e22"/>
+      </g>
+      <g class="rp-foot-r">
+        <ellipse cx="88" cy="138" rx="14" ry="8" fill="#e67e22"/>
+      </g>
+      <g class="rp-body">
+        <ellipse cx="60" cy="95" rx="40" ry="45" fill="url(#rbg)"/>
+        <ellipse cx="60" cy="100" rx="24" ry="32" fill="#f5f5f5"/>
+        <ellipse cx="60" cy="105" rx="18" ry="24" fill="#ffffff" opacity="0.8"/>
+      </g>
+      <g class="rp-head">
+        <ellipse cx="60" cy="42" rx="35" ry="34" fill="url(#rhg)"/>
+        <ellipse cx="60" cy="44" rx="26" ry="24" fill="#f0f0f0"/>
+        <ellipse cx="48" cy="38" rx="7" ry="8" fill="#111"/>
+        <circle cx="50" cy="36" r="2.5" fill="#fff"/>
+        <ellipse cx="72" cy="38" rx="7" ry="8" fill="#111"/>
+        <circle cx="74" cy="36" r="2.5" fill="#fff"/>
+        <path d="M55,48 L65,48 L60,55 Z" fill="#e67e22"/>
+        <path d="M57,49 L63,49 L60,53 Z" fill="#f39c12"/>
+        <ellipse cx="39" cy="46" rx="5" ry="3.5" fill="#ffaaaa" opacity="0.3"/>
+        <ellipse cx="81" cy="46" rx="5" ry="3.5" fill="#ffaaaa" opacity="0.3"/>
+        <path d="M52,11 Q55,2 60,6 Q58,4 62,8" stroke="#2c3e50" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+        <path d="M58,8 Q62,0 66,6 Q64,3 68,7" stroke="#2c3e50" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+      </g>
+    `;
+    return svg;
+  }
+
+  function createRemotePenguin(id, data) {
+    if (remoteElements[id]) return;
+    const div = document.createElement('div');
+    div.className = 'remote-penguin';
+    div.dataset.id = id;
+    const nameEl = document.createElement('div');
+    nameEl.className = 'rp-name';
+    nameEl.textContent = data.name || '???';
+    div.appendChild(nameEl);
+    div.appendChild(createRemotePenguinSVG());
+    const speech = document.createElement('div');
+    speech.className = 'rp-speech';
+    div.appendChild(speech);
+    remoteContainer.appendChild(div);
+    remoteElements[id] = div;
+    updateRemotePosition(id, data);
+  }
+
+  function updateRemotePosition(id, data) {
+    const el = remoteElements[id];
+    if (!el) return;
+    el.style.left = (data.x || 0) + 'px';
+    el.style.top = (data.y || 0) + 'px';
+    el.classList.toggle('flip', !!data.flip);
+  }
+
+  function removeRemotePenguin(id) {
+    const el = remoteElements[id];
+    if (el) { el.remove(); delete remoteElements[id]; }
+    delete remotePlayers[id];
+  }
+
+  function refreshRemotePenguins() {
+    Object.keys(remoteElements).forEach(id => {
+      if (!remotePlayers[id]) removeRemotePenguin(id);
+    });
+    Object.keys(remotePlayers).forEach(id => {
+      if (id === myPlayerId) return;
+      const data = remotePlayers[id];
+      if (!remoteElements[id]) createRemotePenguin(id, data);
+      updateRemotePosition(id, data);
+    });
+  }
+
+  function addNotification(msg) {
+    const el = document.createElement('div');
+    el.className = 'multi-toast';
+    el.textContent = msg;
+    notifyContainer.appendChild(el);
+    setTimeout(() => {
+      if (el.parentNode) {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.3s';
+        setTimeout(() => el.remove(), 300);
+      }
+    }, 3500);
+  }
+
+  function renderPlayerList(players) {
+    lobbyPlayerList.innerHTML = '';
+    (players || []).forEach(p => {
+      const li = document.createElement('li');
+      const dot = document.createElement('span');
+      dot.className = 'lobby-color-dot';
+      dot.style.background = p.color || '#c8dce6';
+      li.appendChild(dot);
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = p.name;
+      li.appendChild(nameSpan);
+      if (p.id === myPlayerId) {
+        const tag = document.createElement('span');
+        tag.className = 'lobby-me-tag';
+        tag.textContent = '我';
+        li.appendChild(tag);
+      }
+      lobbyPlayerList.appendChild(li);
+    });
+  }
+
+  function getAllPlayers() {
+    const list = Object.values(remotePlayers);
+    if (myPlayerId && !list.find(p => p.id === myPlayerId)) {
+      list.push({ id: myPlayerId, name: myName, color: myColor });
+    }
+    return list;
+  }
+
+  // ── SSE 事件流 ──
+  function startSSE() {
+    if (eventSource) {
+      eventSource.close();
+      eventSource = null;
+    }
+
+    const url = API_BASE + '/events';
+    const es = new EventSource(url, {
+      headers: { 'X-Room': myRoomCode, 'X-Player': myPlayerId }
+    });
+    // Note: EventSource doesn't support custom headers in browser API.
+    // We'll use query params instead to pass room/player.
+    // Recreate with params
+    es.close();
+
+    const es2 = new EventSource(API_BASE + '/events?room=' + encodeURIComponent(myRoomCode) + '&player=' + encodeURIComponent(myPlayerId));
+    eventSource = es2;
+
+    es2.addEventListener('player_join', function(e) {
+      try {
+        const msg = JSON.parse(e.data);
+        if (msg.player && msg.player.id !== myPlayerId) {
+          remotePlayers[msg.player.id] = msg.player;
+          refreshRemotePenguins();
+          renderPlayerList(getAllPlayers());
+          addNotification('🐧 ' + msg.player.name + ' 进入了房间');
+        }
+      } catch(err) { console.error('[multi] SSE player_join:', err); }
+    });
+
+    es2.addEventListener('player_leave', function(e) {
+      try {
+        const msg = JSON.parse(e.data);
+        if (msg.player_id && msg.player_id !== myPlayerId) {
+          const name = remotePlayers[msg.player_id]?.name || '某只企鹅';
+          removeRemotePenguin(msg.player_id);
+          addNotification('👋 ' + name + ' 离开了房间');
+        }
+      } catch(err) { console.error('[multi] SSE player_leave:', err); }
+    });
+
+    es2.addEventListener('player_list', function(e) {
+      try {
+        const msg = JSON.parse(e.data);
+        if (msg.players) {
+          msg.players.forEach(p => {
+            if (p.id !== myPlayerId) remotePlayers[p.id] = p;
+          });
+          const ids = msg.players.map(p => p.id);
+          Object.keys(remotePlayers).forEach(id => {
+            if (id !== myPlayerId && !ids.includes(id)) removeRemotePenguin(id);
+          });
+          renderPlayerList(msg.players);
+          refreshRemotePenguins();
+        }
+      } catch(err) { console.error('[multi] SSE player_list:', err); }
+    });
+
+    es2.addEventListener('state_update', function(e) {
+      try {
+        const msg = JSON.parse(e.data);
+        if (msg.player_id && msg.player_id !== myPlayerId && msg.state) {
+          if (!remotePlayers[msg.player_id]) remotePlayers[msg.player_id] = { id: msg.player_id };
+          Object.assign(remotePlayers[msg.player_id], msg.state);
+          refreshRemotePenguins();
+        }
+      } catch(err) { console.error('[multi] SSE state_update:', err); }
+    });
+
+    es2.addEventListener('notification', function(e) {
+      try {
+        const msg = JSON.parse(e.data);
+        if (msg.player_name && msg.message) {
+          addNotification((msg.icon || '📢') + ' ' + msg.player_name + ' ' + msg.message);
+        }
+      } catch(err) { console.error('[multi] SSE notification:', err); }
+    });
+
+    es2.onerror = function() {
+      console.error('[multi] SSE error, reconnecting in 3s...');
+      // EventSource auto-reconnects
+    };
+
+    es2.onopen = function() {
+      console.log('[multi] SSE connected');
+    };
+  }
+
+  // ── 加入 / 创建房间 ──
+  async function joinOrCreate(roomCode) {
+    lobbyCreateBtn.textContent = '⏳ 连接中…';
+    lobbyCreateBtn.disabled = true;
+    lobbyJoinBtn.textContent = '⏳ 连接中…';
+    lobbyJoinBtn.disabled = true;
+
+    const result = await apiPost('/join', {
+      room_code: roomCode,
+      name: myName,
+      color: myColor,
+    });
+
+    lobbyCreateBtn.textContent = '🏠 创建新房间';
+    lobbyCreateBtn.disabled = false;
+    lobbyJoinBtn.textContent = '🔗 加入房间';
+    lobbyJoinBtn.disabled = false;
+
+    if (!result) {
+      addNotification('⚠️ 无法连接到服务器，请检查服务是否已启动');
+      return;
+    }
+
+    if (result.error) {
+      addNotification('⚠️ ' + result.error);
+      return;
+    }
+
+    // joined
+    myPlayerId = result.player_id;
+    myRoomCode = result.room_code;
+    connected = true;
+
+    lobbyRoomCodeDisplay.textContent = myRoomCode;
+    lobbyStatusRoom.textContent = '#' + myRoomCode;
+    lobbyStatusText.textContent = '已连接';
+    lobbyStatus.classList.add('show');
+
+    document.getElementById('lobbyBeforeJoin').style.display = 'none';
+    lobbyInRoom.style.display = 'block';
+
+    (result.players || []).forEach(p => {
+      remotePlayers[p.id] = p;
+    });
+    renderPlayerList(result.players);
+    refreshRemotePenguins();
+    addNotification('✅ 已加入房间 ' + myRoomCode);
+
+    // 启动 SSE
+    startSSE();
+
+    // 启动状态定时发送
+    startStateBroadcast();
+  }
+
+  // ── 发送本地企鹅状态 ──
+  function startStateBroadcast() {
+    clearInterval(stateSendTimer);
+    stateSendTimer = setInterval(() => {
+      const pk = window.__penguin;
+      if (!pk || !pk.state || !myPlayerId || !myRoomCode) return;
+      const s = pk.state;
+      const state = {
+        player_id: myPlayerId,
+        room_code: myRoomCode,
+        x: Math.round(s.x),
+        y: Math.round(s.y),
+        anim: s.anim || 'idle',
+        flip: !!s.flip,
+      };
+      const stateJSON = JSON.stringify(state);
+      if (stateJSON !== lastSentState) {
+        lastSentState = stateJSON;
+        apiPost('/update', state);
+      }
+    }, STATE_BROADCAST_INTERVAL);
+  }
+
+  // ── 发送通知 ──
+  function sendNotification(message, icon) {
+    if (!myPlayerId || !myRoomCode) return;
+    apiPost('/notify', {
+      player_id: myPlayerId,
+      room_code: myRoomCode,
+      message: message,
+      icon: icon || '📢',
+    });
+  }
+
+  // ── 离开 ──
+  async function leaveRoom() {
+    if (myPlayerId && myRoomCode) {
+      await apiPost('/leave', { player_id: myPlayerId, room_code: myRoomCode });
+    }
+    clearInterval(stateSendTimer);
+    stateSendTimer = null;
+    lastSentState = '';
+    if (eventSource) { eventSource.close(); eventSource = null; }
+    myPlayerId = null;
+    myRoomCode = null;
+    connected = false;
+    Object.keys(remoteElements).forEach(id => {
+      const el = remoteElements[id];
+      if (el) el.remove();
+    });
+    remoteElements = {};
+    remotePlayers = {};
+    lobbyInRoom.style.display = 'none';
+    document.getElementById('lobbyBeforeJoin').style.display = '';
+    lobbyStatus.classList.remove('show');
+  }
+
+  // ── 显示/隐藏大厅 ──
+  function showLobby() {
+    if (!serverAvailable) {
+      addNotification('📡 服务器未连接，联机功能不可用<br/><small>请通过本地服务器访问: http://' + window.location.hostname + ':8080</small>');
+      return;
+    }
+    lobbyArea.classList.add('show');
+    lobbyCodeInput.focus();
+  }
+  function hideLobby() {
+    lobbyArea.classList.remove('show');
+  }
+
+  // ── 绑定 UI ──
+  lobbyJoinBtn.addEventListener('click', function() {
+    const code = lobbyCodeInput.value.trim().toUpperCase();
+    if (code.length < 4) {
+      addNotification('⚠️ 请输入房间码（6位）');
+      return;
+    }
+    joinOrCreate(code);
+  });
+
+  lobbyCreateBtn.addEventListener('click', function() {
+    joinOrCreate('');
+  });
+
+  document.getElementById('lobbyCloseBtn').addEventListener('click', hideLobby);
+  lobbyLeaveBtn.addEventListener('click', leaveRoom);
+  lobbyArea.addEventListener('click', function(e) {
+    if (e.target === lobbyArea) hideLobby();
+  });
+  lobbyCodeInput.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') lobbyJoinBtn.click();
+  });
+
+  // ── 暴露 ──
+  window.multi = {
+    showLobby: showLobby,
+    hideLobby: hideLobby,
+    leaveRoom: leaveRoom,
+    sendNotification: sendNotification,
+    getConnected: function() { return connected; },
+    getRoomCode: function() { return myRoomCode; },
+    getPlayers: function() { return Object.values(remotePlayers); },
+  };
+
+  // ── 服务器可用性检测 ──
+  async function checkServer() {
+    try {
+      // 检测联机服务器：访问专有 API 端点
+      const resp = await fetch(API_BASE + '/api/ping', {
+        signal: AbortSignal.timeout(3000)
+      });
+      if (resp.ok) {
+        serverAvailable = true;
+        console.log('[multi] 服务器在线，启用联机模式');
+        document.getElementById('quickLobby').style.display = 'flex';
+      }
+    } catch(e) {
+      console.log('[multi] 服务器不可用，仅单机模式');
+      serverAvailable = false;
+      document.getElementById('quickLobby').style.display = 'none';
+      lobbyStatusText.textContent = '离线模式';
+      lobbyStatus.classList.add('show');
+    }
+  }
+
+  // ── 初始化：覆盖 startGame ──
+  const origStartGame = window.startGame;
+  if (origStartGame) {
+    window.startGame = function() {
+      const nameInput = document.getElementById('petNameInput');
+      const selectedColor = document.querySelector('#colorOptions .color-opt.selected');
+      myName = (nameInput && nameInput.value.trim()) || '小企鹅';
+      myColor = (selectedColor && selectedColor.dataset.bg) || '#c8dce6';
+      origStartGame();
+      checkServer().then(() => {
+        if (serverAvailable) setTimeout(showLobby, 800);
+      });
+    };
+  }
+
+  // ── 监听任务完成 ──
+  document.addEventListener('taskCompleted', function(e) {
+    if (connected && myRoomCode) {
+      const detail = e.detail || {};
+      sendNotification('完成了「' + (detail.name || '任务') + '」任务！🎉', '🎉');
+    }
+  });
+
+  console.log('🐧 多人联机模块已加载 (SSE)');
+})();
+</script>
+
+</body>
+</html>
